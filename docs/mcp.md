@@ -344,20 +344,27 @@ the emulator's mapper state directly. PRG slots are always expressed as four
 8 KiB pages starting at $8000. CHR slots are eight 1 KiB pages starting at
 $0000. Page numbers start at zero, even on boards switching larger blocks.
 
-The debugger and the cartridge reads share the mapper's bank selection
-functions. Physical maps cover these 29 mapper IDs.
+The debugger follows the core's bank selection for 240 cartridge IDs.
+It uses dedicated offset functions on 29 boards and probes the board decoder
+on the others. Probes stop at the ROM or CHR RAM access and bypass CPU/PPU
+bus hooks. Use `translate_mapper_address` for an individual byte. The page
+lists summarize the mapping at the start of each slot.
 
-| Family | IDs |
-|---|---|
-| NROM, UxROM, CNROM, AxROM | 0, 2, 3, 7 |
-| MMC1, MMC2, MMC4 | 1, 9, 10 |
-| MMC3, TxSROM, TQROM | 4, 118, 119 |
-| MMC5 | 5 |
-| Bandai, Namco 163 | 16, 19 |
-| VRC2 and VRC4 | 21, 22, 23, 25 |
-| VRC6 and VRC7 | 24, 26, 85 |
-| RAMBO-1, Sunsoft FME-7, Camerica | 64, 69, 71 |
-| Other bank-switching boards | 11, 34, 38, 66, 79, 87 |
+- IDs 84, 98, 100, 102, 124, 127, 128, 129, 130, 176, 186, 239 and 247 are
+  legacy placeholders in the core. They report `supported: false`.
+- Mapper 101 only implements CHR selection. Its PRG slots are null.
+- FDS (20) and NSF use separate memory layouts. IDs 183 and 202 have no
+  active cartridge dispatch.
+- The `registers` object contains decoded fields where available. Other
+  boards expose named scalar fields and selected small byte arrays from
+  the mapper's save-state implementation. These raw values can include
+  internal counters and masks. An empty object means no fields are exposed.
+  Check `mappingNote` for board-specific limitations.
+
+Run `python3 tests/mcp_mapper_matrix.py build-linux/GeraNESMcp` to test the
+cartridge IDs with generated media. Append numeric IDs to select boards.
+The fixtures include 256 KiB and 2 MiB PRG media for mapper 117. They do not cover every
+submapper, ROM size, register sequence or hardware revision.
 
 Raw register details vary by board. A null PRG page means the slot has no
 resolved ROM offset, for example an MMC5 RAM window. For mixed graphics

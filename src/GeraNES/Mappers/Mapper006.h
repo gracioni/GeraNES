@@ -114,7 +114,11 @@ private:
         if(hasChrRam()) {
             if(m_useChrRamOverride) {
                 int index = (bank << log2(bs)) + (addr & (static_cast<int>(bs) - 1));
-                return m_chrRamOverride[index % static_cast<int>(m_chrRamOverride.size())];
+                index %= static_cast<int>(m_chrRamOverride.size());
+#ifdef GERANES_MCP
+                if(MapperProbe::active) return MapperProbe::active->record(MapperProbe::Source::Ram, index);
+#endif
+                return m_chrRamOverride[index];
             }
             return readChrRam<bs>(bank, addr);
         }
@@ -176,10 +180,22 @@ public:
         applyDefaultMirroringFromHeader();
     }
 
+#ifdef GERANES_MCP
+    const uint8_t* debugChrRam() const override {
+        return m_useChrRamOverride ? m_chrRamOverride.data() : BaseMapper::debugChrRam();
+    }
+    int debugChrRamSize() const override {
+        return m_useChrRamOverride ? int(m_chrRamOverride.size()) : BaseMapper::debugChrRamSize();
+    }
+#endif
     GERANES_HOT uint8_t readPrg(int addr) override
     {
         // Some startup paths don't call mapper::reset() before first reset-vector read.
         // Lazily prepare bootstrap on first $FFFC/$FFFD access when trainer is present.
+#ifdef GERANES_MCP
+        if(MapperProbe::active && (addr == 0x7FFC || addr == 0x7FFD)
+            && (m_bootstrapVectorPending || (cd().hasTrainer() && !m_bootstrapConsumed))) return 0;
+#endif
         if(cd().hasTrainer() && !m_bootstrapConsumed && !m_bootstrapVectorPending
             && (addr == 0x7FFC || addr == 0x7FFD))
         {

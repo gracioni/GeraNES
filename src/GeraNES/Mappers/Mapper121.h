@@ -199,7 +199,7 @@ public:
     void serialization(SerializationBase& s) override
     {
         Mapper004::serialization(s);
-        s.array(m_exReg, 1, 8);
+        SERIALIZEDATA(s, m_exReg);
     }
 };
 

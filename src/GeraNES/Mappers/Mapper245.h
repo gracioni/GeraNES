@@ -87,7 +87,11 @@ public:
 
     GERANES_HOT uint8_t readChr(int addr) override
     {
+#ifdef GERANES_MCP
+        if(!MapperProbe::active) updateOuterPrgBank(addr);
+#else
         updateOuterPrgBank(addr);
+#endif
 
         if(hasChrRam()) return readChrRam<BankSize::B8K>(0, addr);
         return cd().readChr<BankSize::B8K>(0, addr);

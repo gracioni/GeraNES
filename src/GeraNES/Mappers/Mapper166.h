@@ -64,7 +64,7 @@ public:
     void serialization(SerializationBase& s) override
     {
         BaseMapper::serialization(s);
-        s.array(m_regs, 1, 4);
+        SERIALIZEDATA(s, m_regs);
     }
 };
 

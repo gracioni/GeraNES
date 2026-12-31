@@ -58,6 +58,9 @@ public:
         if(hasChrRam()) return BaseMapper::readChr(addr);
 
         if(m_blockNextChrRead) {
+#ifdef GERANES_MCP
+            if(MapperProbe::active) return 0;
+#endif
             m_blockNextChrRead = false;
             if(m_initialReadBlockCount > 0) m_initialReadBlockCount--;
             return 0xFF;

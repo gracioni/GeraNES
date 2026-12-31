@@ -31,6 +31,9 @@ public:
     {
         if(addr < 0x1000) addr &= 0x0FFF;
         else addr = (m_CHRReg * 0x1000) + (addr&0x0FFF);
+#ifdef GERANES_MCP
+        if(MapperProbe::active) return MapperProbe::active->record(MapperProbe::Source::Ram, addr);
+#endif
         return *(chrRam()+addr);
     }
 

@@ -2,20 +2,8 @@
     enum CdlFlag : uint8_t { Op=1, Arg=2, Data=4, Dma=8, Vector=16, Pattern=32 };
     struct Coverage {
         bool enabled=false;
-        bool latched=false;
-        bool dynamicChr=false;
-        bool dirty=true;
-        std::array<int,4> prgPages{};
-        std::array<int,8> chrPages{};
         std::vector<uint8_t> prg,chr;
     } cdl;
-
-    void refreshCdlPages() {
-        auto view=mapperView();
-        for(int i=0;i<4;++i) cdl.prgPages[i]=view.offset(true,32768+i*8192);
-        for(int i=0;i<8;++i) cdl.chrPages[i]=view.region(false,i*1024)=="chr" ? view.offset(false,i*1024) : -1;
-        cdl.dirty=false;
-    }
 
     void prepareCdl() {
         if(!cdl.prg.empty()) return;
@@ -23,15 +11,12 @@
         auto view=mapperView();
         if(!view.banks().at("supported").get<bool>() || cart.prgSize()<=0)
             throw std::runtime_error("CDL requires a supported physical bank map");
-        cdl.dynamicChr=cart.mapperId()==5;
-        cdl.latched=cart.mapperId()==9 || cart.mapperId()==10;
         cdl.prg.resize(cart.prgSize());
         if(cart.chrSize()>0) cdl.chr.resize(cart.chrSize());
     }
 
     void setCdl(bool enabled) {
         cdl.enabled=enabled;
-        cdl.dirty=true;
         setMapperTracing(mapperTracing);
         emu.setPrgReadObserver({});
         ppu.setChrReadObserver({});
@@ -48,26 +33,13 @@
             case CpuReadKind::Dummy: return;
             default: return;
             }
-            if(cdl.dirty) refreshCdlPages();
-            int page=cdl.prgPages[(address-32768)/8192];
-            if(page>=0 && size_t(page+address%8192)<cdl.prg.size())
-                cdl.prg[page+address%8192]|=flag;
+            int offset=MapperDebugView::mappingAt(emu.getConsole().cartridge(),address).offset;
+            if(offset>=0) cdl.prg[offset]|=flag;
         });
         if(!cdl.chr.empty()) ppu.setChrReadObserver([this](uint16_t address){
-            if(cdl.dirty) refreshCdlPages();
             if(replaying) return;
-            if(cdl.dynamicChr) {
-                auto source=emu.getConsole().cartridge().mapper()->mapChr(address);
-                if(!source.ram && source.offset>=0 && size_t(source.offset)<cdl.chr.size())
-                    cdl.chr[source.offset]|=Pattern;
-                return;
-            }
-            int page=cdl.chrPages[address/1024];
-            if(page>=0 && size_t(page+address%1024)<cdl.chr.size())
-                cdl.chr[page+address%1024]|=Pattern;
-            // This fetch uses the old page. The next one may use another.
-            if(cdl.latched && ((address&0x0ff8)==0x0fd8 || (address&0x0ff8)==0x0fe8))
-                cdl.dirty=true;
+            auto source=MapperDebugView::mappingAt(emu.getConsole().cartridge(),address);
+            if(!source.ram && source.offset>=0) cdl.chr[source.offset]|=Pattern;
         });
     }
 

@@ -15,11 +15,25 @@
 
     MapperDebugView mapperView() { return MapperDebugView(emu.getConsole().cartridge()); }
 
+    uint8_t peekCpu(uint16_t address) {
+        // A PRG read can latch a different bank on mapper 234.
+        if(address>=0xff80 && emu.getConsole().cartridge().mapperId()==234) {
+            auto view=mapperView();
+            return view.read("prg",view.offset(true,address));
+        }
+        return emu.debugPeekCpuMemory(address);
+    }
+
     uint8_t peekPattern(int address) {
         auto id=emu.getConsole().cartridge().mapperId();
-        if(address<8192 && (id==5 || id==9 || id==10)) {
+        // These boards can advance latches, consume a blocked read or change
+        // the PRG bank on a CHR fetch. Inspect the selected storage directly.
+        if(address<8192 && (id==5 || id==9 || id==10 || id==165 ||
+                            id==181 || id==185 || id==245)) {
             auto view=mapperView();
-            return view.read(view.region(false,address),view.offset(false,address));
+            const int offset=view.offset(false,address);
+            if(offset<0 && (id==181 || id==185)) return 0xff;
+            return view.read(view.region(false,address),offset);
         }
         return ppu.debugPeekPpuMemory(address);
     }
@@ -27,7 +41,7 @@
     void setMapperTracing(bool enabled) {
         mapperTracing=enabled;
         mapperEntry=nullptr;
-        if(!enabled && !cdl.enabled && !analyzing) {
+        if(!enabled && !analyzing) {
             emu.clearExternalCpuIoHandlers();
             return;
         }
@@ -35,7 +49,6 @@
         emu.setExternalCpuIoHandlers([this](uint16_t address,uint8_t value){
             if(replaying) return false;
             if(analyzing) observeWrite(address,value);
-            if(cdl.enabled && address>=0x4020) cdl.dirty=true;
             if(!mapperTracing || address<mapperFirst || address>mapperLast) return false;
             if(mapperEntry.is_null()) {
                 auto view=mapperView();
@@ -80,7 +93,7 @@
         add("find_mapped_addresses","Find all current CPU or PPU aliases of a physical cartridge byte, including mirrors.",
             {{"region",region},{"offset",physical}},[&](const Json& a)->Json{
                 auto& cart=emu.getConsole().cartridge();
-                if(!MapperDebugView::supports(cart.mapperId()))
+                if(!MapperDebugView::supports(cart))
                     throw std::invalid_argument("Unsupported mapper");
                 const auto view=mapperView();
                 const std::string area=a.at("region");
@@ -132,7 +145,7 @@
                 int address=a.at("address");
                 if(address>=0x2000 && address<0x8000)
                     throw std::invalid_argument("Expected a PRG or CHR address");
-                if(!MapperDebugView::supports(emu.getConsole().cartridge().mapperId()))
+                if(!MapperDebugView::supports(emu.getConsole().cartridge()))
                     throw std::invalid_argument("Unknown mapper mapping");
                 return advance(a.value("frames",60),0,-1,-1,address);
             },{"address"});

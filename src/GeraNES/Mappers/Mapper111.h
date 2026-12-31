@@ -58,9 +58,17 @@ public:
         return 0;
     }
 
+#ifdef GERANES_MCP
+    const uint8_t* debugChrRam() const override { return m_chrRamGtrom.data(); }
+    int debugChrRamSize() const override { return int(m_chrRamGtrom.size()); }
+#endif
     GERANES_HOT uint8_t readChr(int addr) override
     {
-        return m_chrRamGtrom[(static_cast<size_t>(m_chrBank) << 13) | static_cast<size_t>(addr & 0x1FFF)];
+        const int offset = (static_cast<size_t>(m_chrBank) << 13) | static_cast<size_t>(addr & 0x1FFF);
+#ifdef GERANES_MCP
+        if(MapperProbe::active) return MapperProbe::active->record(MapperProbe::Source::Ram, offset);
+#endif
+        return m_chrRamGtrom[offset];
     }
 
     GERANES_HOT void writeChr(int addr, uint8_t data) override

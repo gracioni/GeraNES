@@ -169,7 +169,6 @@ class McpServer {
     Json advance(int frames, int instructions = 0, int target = -1, int returnSp = -1, int watchAddress = -1,
                  int unseenFirst = -1, int unseenLast = -1,
                  const std::function<bool()>& onFrame = {}, const BusFilter* busStop=nullptr) {
-        cdl.dirty=true; // Reset or restore may have changed the mapper between calls.
         emu.clearDebugBreakpointHit();
         emu.setPaused(false);
         const auto start = emu.frameCount();
@@ -310,7 +309,7 @@ class McpServer {
             [&](auto& a){ return advance(a.value("frames",60),0,a.at("address")); },{"address"});
         add("debug_step_over","Step over JSR or execute one instruction (60 frame limit)",{},[&](auto&){
             auto s = cpu.debugState();
-            return emu.debugPeekCpuMemory(s.pc) == 0x20 ? advance(60,0,uint16_t(s.pc+3),s.sp) : advance(1,1);
+            return peekCpu(s.pc) == 0x20 ? advance(60,0,uint16_t(s.pc+3),s.sp) : advance(1,1);
         });
         add("debug_step_out","Run until stack pointer rises by two (RTS heuristic, 60 frame limit)",{},
             [&](auto&){ return advance(60,0,-1,uint8_t(cpu.debugState().sp+2)); });
@@ -381,7 +380,7 @@ class McpServer {
                             else if(area=="ppu") ppu.debugWritePpuMemory(p,v);
                             else ppu.debugWritePrimaryOam(p,v);
                         }
-                        data.push_back(area=="cpu" ? emu.debugPeekCpuMemory(p) :
+                        data.push_back(area=="cpu" ? peekCpu(p) :
                             area=="ppu" ? peekPattern(p) : ppu.debugPeekPrimaryOam(p));
                     }
                     return data;
@@ -401,14 +400,14 @@ class McpServer {
         },{"address"});
         add("list_memory_watches","Sample watched CPU bytes now",{},[&](auto&){
             Json out = Json::array();
-            for(int p : watches) out.push_back({{"address",p},{"value",emu.debugPeekCpuMemory(p)}});
+            for(int p : watches) out.push_back({{"address",p},{"value",peekCpu(p)}});
             return out;
         });
         add("memory_search_capture","Snapshot 2 KiB internal RAM into one of eight slots",
             {{"slot",integer(0,7)}},[&](const Json& a){
             auto& baseline=captures[a.value("slot",0)];
             baseline.resize(2048);
-            for(int i=0;i<2048;++i) baseline[i] = emu.debugPeekCpuMemory(i);
+            for(int i=0;i<2048;++i) baseline[i] = peekCpu(i);
             return baseline.size();
         });
         add("memory_search","Compare 8/16-bit little-endian internal RAM to value, referenceAddress or baseline slot. Signed optional. Refine intersects previous addresses.",
@@ -430,7 +429,7 @@ class McpServer {
                 int range=1<<bits, minimum=sign?-range/2:0, value=a.value("value",0);
                 if(value<minimum || value>=minimum+range) throw std::invalid_argument("Value outside selected format");
                 auto read=[&](int slot,int address){
-                    auto byte=[&](int p){return slot<0?emu.debugPeekCpuMemory(p):captures[slot][p];};
+                    auto byte=[&](int p){return slot<0?peekCpu(p):captures[slot][p];};
                     int v=byte(address);
                     if(bits==16) v|=byte(address+1)<<8;
                     return sign && v>=range/2?v-range:v;
@@ -482,7 +481,7 @@ class McpServer {
                 Json hits=Json::array();
                 size_t matched=0;
                 for(int i=start;i<size && hits.size()<256;++i) {
-                    uint8_t b=normalize(area=="cpu"?emu.debugPeekCpuMemory(i):
+                    uint8_t b=normalize(area=="cpu"?peekCpu(i):
                         area=="ppu"?peekPattern(i):area=="oam"?ppu.debugPeekPrimaryOam(i):view.read(area,i));
                     while(matched && pattern[matched]!=b) matched=prefix[matched-1];
                     if(pattern[matched]==b) ++matched;
@@ -501,7 +500,7 @@ class McpServer {
             [&](const Json& a){
                 auto view=mapperView();
                 auto lines = CPU2A03Debug::disassembleAround(a.value("address",int(cpu.debugState().pc)),0,
-                    a.value("count",16)-1,[&](uint16_t p){ return emu.debugPeekCpuMemory(p); },
+                    a.value("count",16)-1,[&](uint16_t p){ return peekCpu(p); },
                     [&](uint16_t p){ int off=view.offset(true,p); return prgLabels.contains(off)?prgLabels.at(off):symbols.contains(p) ? symbols.at(p) : ""; });
                 Json out = Json::array();
                 for(auto& l : lines) out.push_back({{"address",l.address},{"prgOffset",physical(view.offset(true,l.address))},{"bytes",l.bytes},

@@ -4,6 +4,7 @@
 #include <cstring>
 
 #include <vector>
+#include <type_traits>
 #include <fstream>
 #include <utility>
 
@@ -34,6 +35,20 @@ class SerializationBase
             if( *reinterpret_cast<char*>(&n) == 0x01) _littleEndian = true;
         }
 
+#ifdef GERANES_MCP
+        // The debugger may inspect named scalar fields without exporting RAM,
+        // pointers or opaque structures. The state byte stream stays identical.
+        virtual void byteRegisters(const char*,const uint8_t*,size_t) {}
+        virtual void scalar(const char*, uint64_t) {}
+        template<class T>
+        void named(const char* name, T& data) {
+            if constexpr(std::is_array_v<T> && std::is_same_v<std::remove_extent_t<T>,uint8_t>)
+                byteRegisters(name,data,sizeof(data));
+            if constexpr(std::is_integral_v<T> || std::is_enum_v<T>)
+                scalar(name, static_cast<uint64_t>(data));
+            single(reinterpret_cast<uint8_t*>(&data), sizeof(data));
+        }
+#endif
         virtual Mode mode() const = 0;
         virtual void single(uint8_t* pointer, size_t size) = 0;
 
@@ -267,7 +282,11 @@ public:
 
 };
 
+#ifdef GERANES_MCP
+#define SERIALIZEDATA(serializer, data) serializer.named(#data, data);
+#else
 #define SERIALIZEDATA(serializer, data) serializer.single(reinterpret_cast<uint8_t*>(&data), sizeof(data));
+#endif
 
 template<typename Map>
 void serialize_map(SerializationBase& s, Map& m) {

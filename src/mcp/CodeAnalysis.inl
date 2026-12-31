@@ -11,7 +11,7 @@
         auto test=[&](const Clause& c){
             int v=c.field=="pc"?s.pc:c.field=="a"?s.a:c.field=="x"?s.x:c.field=="y"?s.y:
                 c.field=="sp"?s.sp:c.field=="status"?s.status:c.field=="offset"?analysisOffset(s.pc):
-                c.field=="scanline"?ppu.scanline():emu.debugPeekCpuMemory(c.address);
+                c.field=="scanline"?ppu.scanline():peekCpu(c.address);
             if(v<0) return false;
             v&=c.mask;
             return c.op=="eq"?v==c.value:c.op=="ne"?v!=c.value:c.op=="lt"?v<c.value:

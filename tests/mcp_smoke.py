@@ -963,6 +963,9 @@ def test_mappers(tool, rom):
         header = bytes([prg_count, chr_count, (mapper & 15) << 4, mapper & 240])
         prg = b"".join(bytes([i]) * 8192 for i in range(2 * prg_count))
         chr_data = b"".join(bytes([i]) * 1024 for i in range(8 * chr_count))
+        if mapper == 72:
+            # A write at $C000 must survive the board's bus conflict.
+            prg = prg[:-16384] + b"\xff" + prg[-16383:]
         path.write_bytes(b"NES\x1a" + header + bytes(8) + prg + chr_data)
         assert tool("load_media", filename=path.name)["mapper"] == mapper
 
@@ -1211,6 +1214,27 @@ def test_mappers(tool, rom):
     assert tool("get_mapper_irq_trace") == []
     tool("set_reverse_steps", capacity=0)
     load(72)
+    tool("save_state")
+    tool("set_cdl", enabled=True)
+    write((0xC000, 0xC2))
+    selected = tool("get_mapper_status")
+    assert selected["registers"]["prgBank"] == selected["registers"]["chrBank"] == 2
+    assert selected["prg8k"] == [4, 5, 6, 7] and selected["chr1k"] == list(range(16, 24))
+    assert tool("find_mapped_addresses", region="prg", offset=32769)["addresses"] == [0x8001]
+    tool("write_memory", address=512, data=[0xAD, 1, 0x80])
+    tool("write_cpu_register", register="pc", value=512)
+    tool("debug_step_into", count=1)
+    assert tool("read_cdl", offset=32769, length=1) == [4]
+    tool("load_state")
+    assert tool("get_mapper_status")["prg8k"] == [0, 1, 6, 7]
+    load(234)
+    write((0xFFE8, 0x10))
+    before = tool("get_mapper_status")
+    assert before["registers"]["reg1"] == 0x10
+    tool("read_memory", address=0xFF80, length=1)
+    tool("find_mapped_addresses", region="prg", offset=1)
+    assert tool("get_mapper_status") == before
+    load(84)  # Explicit legacy placeholder in the core.
     tool("find_mapped_addresses", region="prg", offset=0, error=True)
     tool("run_until_bank_change", address=0x8000, error=True)
     tool("set_cdl", enabled=True, error=True)

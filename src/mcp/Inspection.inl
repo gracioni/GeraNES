@@ -37,7 +37,7 @@
     std::map<int,MemorySample> memorySamples;
 
     uint8_t sampleByte(const std::string& area,int address) {
-        if(area=="ram") return emu.debugPeekCpuMemory(address);
+        if(area=="ram") return peekCpu(address);
         if(area=="oam") return ppu.debugPeekPrimaryOam(address);
         return peekPattern(address);
     }
@@ -48,7 +48,7 @@
             Json out;
             int address=0xfffa;
             for(auto name:{"nmi","reset","irq"}) {
-                int target=emu.debugPeekCpuMemory(address)|(emu.debugPeekCpuMemory(address+1)<<8);
+                int target=peekCpu(address)|(peekCpu(address+1)<<8);
                 out[name]={{"address",address},{"prgOffset",physical(analysisOffset(address))},
                            {"target",target},{"targetPrgOffset",physical(analysisOffset(target))}};
                 address+=2;

@@ -11,6 +11,15 @@ public:
     static constexpr uint32_t kMapperHookCaps = BaseMapper::HookCap_SetA12State;
 
 private:
+    // Reset selects $FC-$FF. Smaller chips do not decode all bank bits.
+    // Keep raw registers intact for save states and resolve at the access.
+    const unsigned m_prgCount;
+    const unsigned m_chrCount;
+
+    static unsigned physicalBank(unsigned bank, unsigned count) {
+        return bank < count ? bank : bank % count;
+    }
+
     uint8_t m_prgReg[4] = {0xFC, 0xFD, 0xFE, 0xFF};
     uint8_t m_chrReg[8] = {0};
     uint8_t m_irqCounter = 0;
@@ -23,7 +32,9 @@ private:
     uint8_t m_cycleCounter = 0;
 
 public:
-    Mapper117(ICartridgeData& cd) : BaseMapper(cd)
+    Mapper117(ICartridgeData& cd) : BaseMapper(cd),
+        m_prgCount(cd.numberOfPRGBanks<BankSize::B8K>()),
+        m_chrCount(hasChrRam() ? cd.chrRamSize() / 1024 : cd.numberOfCHRBanks<BankSize::B1K>())
     {
     }
 
@@ -66,20 +77,23 @@ public:
 
     GERANES_HOT uint8_t readPrg(int addr) override
     {
-        return cd().readPrg<BankSize::B8K>(m_prgReg[(addr >> 13) & 0x03], addr);
+        if(!m_prgCount) return 0;
+        const auto bank = physicalBank(m_prgReg[(addr >> 13) & 3], m_prgCount);
+        return cd().readPrg<BankSize::B8K>(bank, addr);
     }
 
     GERANES_HOT uint8_t readChr(int addr) override
     {
-        const uint8_t bank = m_chrReg[(addr >> 10) & 0x07];
+        if(!m_chrCount) return 0;
+        const auto bank = physicalBank(m_chrReg[(addr >> 10) & 7], m_chrCount);
         if(hasChrRam()) return readChrRam<BankSize::B1K>(bank, addr);
         return cd().readChr<BankSize::B1K>(bank, addr);
     }
 
     GERANES_HOT void writeChr(int addr, uint8_t data) override
     {
-        if(!hasChrRam()) return;
-        const uint8_t bank = m_chrReg[(addr >> 10) & 0x07];
+        if(!hasChrRam() || !m_chrCount) return;
+        const auto bank = physicalBank(m_chrReg[(addr >> 10) & 7], m_chrCount);
         writeChrRam<BankSize::B1K>(bank, addr, data);
     }
 
@@ -137,8 +151,8 @@ public:
     void serialization(SerializationBase& s) override
     {
         BaseMapper::serialization(s);
-        s.array(m_prgReg, 1, 4);
-        s.array(m_chrReg, 1, 8);
+        SERIALIZEDATA(s, m_prgReg);
+        SERIALIZEDATA(s, m_chrReg);
         SERIALIZEDATA(s, m_irqCounter);
         SERIALIZEDATA(s, m_irqReloadValue);
         SERIALIZEDATA(s, m_irqEnabled);

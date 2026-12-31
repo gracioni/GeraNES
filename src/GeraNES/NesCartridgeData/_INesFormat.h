@@ -195,11 +195,17 @@ public:
 
     GERANES_HOT uint8_t readPrg(int addr) override
     {
+#ifdef GERANES_MCP
+        if(MapperProbe::active) return MapperProbe::active->record(MapperProbe::Source::Prg, addr);
+#endif
         return m_romFile.data(m_PRGStartIndex + addr);
     }
 
     GERANES_HOT uint8_t readChr(int addr) override
     {
+#ifdef GERANES_MCP
+        if(MapperProbe::active) return MapperProbe::active->record(MapperProbe::Source::Chr, addr);
+#endif
         return m_romFile.data(m_CHRStartIndex + addr);
     }
 

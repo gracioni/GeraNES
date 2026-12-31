@@ -75,7 +75,6 @@
             emu.clearDebugBreakpointHit();
         } else {
             configure();
-            cdl.dirty=true;
         }
     }
 

@@ -15,12 +15,15 @@ private:
     bool m_chrLatch[2] = {false, false};
     bool m_needUpdate = true;
 
+    uint8_t selectedPage(int half) const {
+        const int index = half == 0 ? (m_chrLatch[0] ? 1 : 0) : (m_chrLatch[1] ? 4 : 2);
+        return m_chrReg[index];
+    }
+
     GERANES_INLINE void updateChrState()
     {
         for(int half = 0; half < 2; ++half) {
-            const int regIndex = (half == 0) ? (m_chrLatch[0] ? 1 : 0) : (m_chrLatch[1] ? 4 : 2);
-            const uint8_t page = m_chrReg[regIndex];
-            m_chrPage[half] = page;
+            m_chrPage[half] = selectedPage(half);
         }
         m_needUpdate = false;
     }
@@ -35,6 +38,12 @@ public:
 
     GERANES_HOT uint8_t readChr(int addr) override
     {
+#ifdef GERANES_MCP
+        if(MapperProbe::active && m_needUpdate) {
+            const auto page = selectedPage((addr >> 12) & 1);
+            return page ? cd().readChr<BankSize::B4K>(page >> 2, addr) : readChrRam<BankSize::B4K>(0, addr);
+        }
+#endif
         if(m_needUpdate) updateChrState();
 
         const uint8_t half = static_cast<uint8_t>((addr >> 12) & 0x01);

@@ -51,6 +51,9 @@ public:
     {
         const uint16_t absolute = static_cast<uint16_t>(addr + 0x8000);
         const uint8_t value = cd().readPrg<BankSize::B32K>(prgBank(), addr);
+#ifdef GERANES_MCP
+        if(MapperProbe::active) return 0;
+#endif
         latchAccess(absolute, value);
         return value;
     }

@@ -42,12 +42,20 @@ public:
         return cd().readPrg<BankSize::B32K>(m_prgBank, addr);
     }
 
+#ifdef GERANES_MCP
+    const uint8_t* debugChrRam() const override { return m_chrNtRam.data(); }
+    int debugChrRamSize() const override { return int(m_chrNtRam.size()); }
+#endif
     GERANES_HOT uint8_t readChr(int addr) override
     {
         if(addr < 0x0800) {
             return cd().readChr<BankSize::B2K>(m_chrBank, addr);
         }
-        return m_chrNtRam[addr - 0x0800];
+        const int offset = addr - 0x0800;
+#ifdef GERANES_MCP
+        if(MapperProbe::active) return MapperProbe::active->record(MapperProbe::Source::Ram, offset);
+#endif
+        return m_chrNtRam[offset];
     }
 
     GERANES_HOT void writeChr(int addr, uint8_t data) override

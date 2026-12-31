@@ -47,8 +47,8 @@
 
     int analysisOffset(int address) {
         auto& cart=emu.getConsole().cartridge();
-        if(address<32768 || !MapperDebugView::supports(cart.mapperId())) return -1;
-        int offset=cart.mapper()->mapPrg(address-32768);
+        if(address<32768) return -1;
+        int offset=MapperDebugView::mappingAt(cart,address).offset;
         return offset>=0 && offset<cart.prgSize()?offset:-1;
     }
 
@@ -100,7 +100,7 @@
         if(address==0x4014) dmaTrigger=executed.back().id;
         addReference(canonical(address),1);
         auto& ins=executed.back();
-        int old=address<8192 ? int(emu.debugPeekCpuMemory(address)) : -1;
+        int old=address<8192 ? int(peekCpu(address)) : -1;
         ins.bus.push_back({address,value,old,0,cpu.debugState().cycleCounter,true});
         if(address<8192) lastWrite[address&2047]=ins.id;
     }
@@ -148,7 +148,7 @@
         if(!condition) return false;
         const auto& c=*condition;
         if(c.pc>=0 && c.pc!=state.pc) return false;
-        int actual=c.field=="ram"?emu.debugPeekCpuMemory(c.address):
+        int actual=c.field=="ram"?peekCpu(c.address):
             c.field=="a"?state.a:c.field=="x"?state.x:c.field=="y"?state.y:
             c.field=="sp"?state.sp:state.status;
         return c.op=="eq"?actual==c.value:c.op=="ne"?actual!=c.value:

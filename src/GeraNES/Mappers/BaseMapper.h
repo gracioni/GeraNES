@@ -40,6 +40,9 @@ protected:
 
     template<BankSize bs>
     GERANES_INLINE uint8_t readChrRam(int bank, int addr) {
+#ifdef GERANES_MCP
+        if(MapperProbe::active) return MapperProbe::active->record(MapperProbe::Source::Ram, bankOffset<bs>(bank, addr));
+#endif
         return m_chrRam[(bank << log2(bs)) + (addr&(static_cast<int>(bs)-1))];
     }
 
@@ -170,6 +173,10 @@ public:
         return bank * static_cast<int>(bs) + (addr & (static_cast<int>(bs)-1));
     }
 
+#ifdef GERANES_MCP
+    virtual const uint8_t* debugChrRam() const { return m_chrRam; }
+    virtual int debugChrRamSize() const { return m_chrRamSize; }
+#endif
     virtual int mapPrg(int) { return -1; }
     virtual ChrMapping mapChr(int addr) {
         return hasChrRam() ? ChrMapping{addr & 0x1fff, true} : ChrMapping{};
@@ -177,6 +184,9 @@ public:
 
     GERANES_INLINE uint8_t readMappedChr(ChrMapping source) {
         if(source.offset < 0) return 0;
+#ifdef GERANES_MCP
+        if(source.ram && MapperProbe::active) return MapperProbe::active->record(MapperProbe::Source::Ram, source.offset);
+#endif
         if(source.ram) return m_chrRam && source.offset < m_chrRamSize ? m_chrRam[source.offset] : 0;
         return cd().readChr(source.offset);
     }

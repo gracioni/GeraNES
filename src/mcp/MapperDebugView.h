@@ -75,9 +75,14 @@ class MapperDebugView {
     }
 
 public:
-    // Explicit opt-in: a derived board may replace reads without inheriting
-    // the parent's translation rules.
-    static bool supports(int id) {
+    static bool supports(Cartridge& cart) {
+        const int id=cart.mapperId();
+        // A legacy placeholder has no decoder. FDS and NSF are not ROM boards.
+        return id>=0 && id<=255 && id!=20 && !dynamic_cast<DeadEndMapper*>(cart.mapper());
+    }
+
+    // Derived boards may replace reads without inheriting the parent's map.
+    static bool directMap(int id) {
         switch(id) {
         case 0: case 1: case 2: case 3: case 4: case 5: case 7: case 9: case 10:
         case 11: case 16: case 19: case 21: case 22: case 23: case 24: case 25:
@@ -97,25 +102,39 @@ public:
 
     static Mapping mappingAt(Cartridge& cart,int address) {
         auto& mapper=*cart.mapper();
-        if(address>=0x8000) {
-            int offset=mapper.mapPrg(address-0x8000);
-            return {offset>=0 && offset<int(cart.prgSize()) ? offset : -1,false};
+        const bool cpu=address>=0x8000;
+        Mapping result{-1,false};
+        if(directMap(cart.mapperId())) {
+            if(cpu) result.offset=mapper.mapPrg(address-0x8000);
+            else {
+                auto source=mapper.mapChr(address);
+                result={source.offset,source.ram};
+            }
+        } else if(supports(cart)) {
+            // Follow the actual board decoder, including inherited overrides.
+            // A RAM window, disabled chip or synthetic vector has no ROM offset.
+            MapperProbe probe;
+            if(cpu) cart.readPrg(address-0x8000);
+            else cart.readChr(address);
+            if(probe.source==(cpu?MapperProbe::Source::Prg:MapperProbe::Source::Chr))
+                result.offset=probe.offset;
+            else if(!cpu && probe.source==MapperProbe::Source::Ram)
+                result={probe.offset,true};
         }
-        auto source=mapper.mapChr(address);
-        int size=source.ram ? mapper.m_chrRamSize : cart.chrSize();
-        if(source.offset<0 || source.offset>=size) return {-1,false};
-        return {source.offset,source.ram};
+        int size=cpu?cart.prgSize():result.ram?mapper.debugChrRamSize():cart.chrSize();
+        if(result.offset<0 || result.offset>=size) result.offset=-1;
+        return result;
     }
 
     explicit MapperDebugView(Cartridge& c):cart(c),mapper(*c.mapper()) {
-        known=supports(c.mapperId());
+        known=supports(c);
         if(!known) return;
         for(int i=0;i<4;++i) {
-            int offset=mapper.mapPrg(i*8192);
+            int offset=mappingAt(cart,32768+i*8192).offset;
             prg[i]=offset<0 ? -1 : offset/8192;
         }
         for(int i=0;i<8;++i) {
-            auto source=mapper.mapChr(i*1024);
+            auto source=mappingAt(cart,i*1024);
             chr[i]=source.offset<0 ? -1 : source.offset/1024;
             chrRam[i]=source.ram;
         }
@@ -124,11 +143,11 @@ public:
     int size(const std::string& area) const {
         if(area=="prg") return cart.prgSize();
         if(area=="chr") return cart.chrSize();
-        if(area=="chrRam") return mapper.m_chrRamSize;
+        if(area=="chrRam") return mapper.debugChrRamSize();
         throw std::invalid_argument("Unknown cartridge region");
     }
     std::string region(bool cpu,int addr=0) const {
-        return cpu?"prg":chrRam.at(addr/1024)?"chrRam":"chr";
+        return cpu?"prg":mappingAt(cart,addr).ram?"chrRam":"chr";
     }
     int fileOffset(const std::string& area,int offset) const {
         const auto& file=cart.romFile();
@@ -140,16 +159,14 @@ public:
     }
     uint8_t read(const std::string& area,int offset) const {
         if(offset<0 || offset>=size(area)) throw std::out_of_range("Outside cartridge region");
-        if(area=="chrRam") return mapper.m_chrRam[offset];
+        if(area=="chrRam") return mapper.debugChrRam()[offset];
         int pos=fileOffset(area,offset);
         if(pos<0) throw std::invalid_argument("Physical ROM reads require matching iNES or NES 2.0 layout");
         return cart.romFile().data(pos);
     }
     int offset(bool cpu,int addr) const {
         if(!known || (cpu ? addr<32768 || addr>65535 : addr<0 || addr>=8192)) return -1;
-        int n=cpu?prg[(addr-32768)/8192]*8192+addr%8192:chr[addr/1024]*1024+addr%1024;
-        if(!cpu && cart.mapperId()==5) n=mapper.mapChr(addr).offset;
-        return n>=0 && n<size(region(cpu,addr))?n:-1;
+        return mappingAt(cart,addr).offset;
     }
     Json translate(bool cpu,int addr) const {
         int n=offset(cpu,addr);
@@ -176,11 +193,31 @@ public:
     }
     Json status() {
         decodeRegisters();
+        if(regs.empty() && known) {
+            struct Fields final : SerializationBase {
+                Json values=Json::object();
+                Mode mode() const override { return Mode::Write; }
+                void single(uint8_t*,size_t) override {}
+                void byteRegisters(const char* name,const uint8_t* bytes,size_t count) override {
+                    if(name[0]=='m' && name[1]=='_' && count<=16)
+                        values[name+2]=std::vector<uint8_t>(bytes,bytes+count);
+                }
+                void scalar(const char* name,uint64_t value) override {
+                    if(name[0]=='m' && name[1]=='_' && values.size()<128)
+                        values[name+2]=value;
+                }
+            } fields;
+            mapper.serialization(fields);
+            regs=std::move(fields.values);
+        }
         static constexpr const char* names[]={"horizontal","vertical","singleA","singleB","fourScreen","custom"};
         auto result=banks();
+        if(!known) result["mappingNote"]=dynamic_cast<DeadEndMapper*>(&mapper)
+            ? "Placeholder mapper without a cartridge decoder" : "Not a cartridge ROM board";
+        if(cart.mapperId()==101) result["mappingNote"]="Core implements CHR selection only";
         result.update({{"mapper",cart.mapperId()},{"submapper",cart.subMapperId()},
             {"name",getMapperName(cart.mapperId())},{"chip",cart.chip()},
-            {"prgBytes",cart.prgSize()},{"chrBytes",cart.chrSize()},{"chrRamBytes",mapper.m_chrRamSize},
+            {"prgBytes",cart.prgSize()},{"chrBytes",cart.chrSize()},{"chrRamBytes",mapper.debugChrRamSize()},
             {"mirroring",names[int(cart.getMirroringType())]},{"irq",cart.getInterruptFlag()},
             {"registers",regs}});
         return result;

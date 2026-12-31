@@ -51,7 +51,7 @@
         add("get_call_stack","Scan stack for candidate JSR return addresses in current mapping, innermost first",
             {},[&](auto&){
                 Json stack = Json::array();
-                auto read = [&](int p){ return emu.debugPeekCpuMemory(uint16_t(p)); };
+                auto read = [&](int p){ return peekCpu(uint16_t(p)); };
                 for(int i=cpu.debugState().sp+257;i<511;++i) {
                     uint16_t ret = read(i) | (read(i+1)<<8);
                     if(ret<0x8002 || read(ret-2)!=0x20) continue;

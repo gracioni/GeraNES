@@ -20,7 +20,6 @@
             m.setCdl(true);
             m.emu.setExternalCpuIoHandlers([this](uint16_t address,uint8_t){
                 if(address<8192) writes.push_back(address&2047);
-                if(address>=0x4020) machine->cdl.dirty=true;
                 return false;
             },{});
             m.emu.setPaused(false);
@@ -70,7 +69,7 @@
                 if(ramDiff.is_null()) {
                     for(const auto* writes:{&left.writes,&right.writes}) {
                         for(int address:*writes) {
-                            int x=l.emu.debugPeekCpuMemory(address), y=r.emu.debugPeekCpuMemory(address);
+                            int x=l.peekCpu(address), y=r.peekCpu(address);
                             if(x!=y) {
                                 ramDiff={{"step",step},{"address",address},{"left",x},{"right",y},
                                          {"leftPc",left.pc},{"rightPc",right.pc}};

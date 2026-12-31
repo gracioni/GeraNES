@@ -16,6 +16,26 @@
 
 namespace GeraNES {
 
+#ifdef GERANES_MCP
+// Resolve a mapper read without touching the CPU/PPU bus or fetching ROM data.
+// Only active during a synchronous debugger query on this thread.
+struct MapperProbe {
+    enum class Source { None, Prg, Chr, Ram };
+    inline static thread_local MapperProbe* active = nullptr;
+    MapperProbe* previous = active;
+    Source source = Source::None;
+    int offset = -1;
+
+    MapperProbe() { active = this; }
+    ~MapperProbe() { active = previous; }
+    uint8_t record(Source area, int address) {
+        source = area;
+        offset = address;
+        return 0;
+    }
+};
+#endif
+
 class ICartridgeData
 {
 protected:

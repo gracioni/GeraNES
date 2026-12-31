@@ -118,6 +118,10 @@ public:
 
     GERANES_HOT uint8_t readPrg(int addr) override
     {
+#ifdef GERANES_MCP
+        if(MapperProbe::active && (addr == 0x7FFC || addr == 0x7FFD)
+            && (m_bootstrapVectorPending || (cd().hasTrainer() && !m_bootstrapConsumed))) return 0;
+#endif
         if(cd().hasTrainer() && !m_bootstrapConsumed && !m_bootstrapVectorPending
             && (addr == 0x7FFC || addr == 0x7FFD))
         {

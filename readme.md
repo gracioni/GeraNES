@@ -41,6 +41,8 @@ with pattern tables, nametables and palettes. Compare RAM, PPU or OAM captures.
 [Mapper tools](docs/mcp.md#mapper-debugging) trace bank switches and IRQ transitions,
 stop on PRG or CHR bank changes, translate CPU and PPU addresses,
 disassemble unmapped PRG and break on physical ROM offsets.
+Physical mapping covers 240 cartridge IDs, including CHR-only support for
+mapper 101. The debugger reports legacy placeholder boards as unsupported.
 [Search across banks](docs/mcp.md#find-code-or-graphics-across-banks)
 with wildcard bytes and resolve physical offsets to all current bus addresses.
 [Find static references](docs/mcp.md#find-static-references-to-a-cpu-address)

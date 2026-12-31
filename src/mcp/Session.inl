@@ -80,7 +80,7 @@
                 auto readValues=[&](){
                     std::vector<uint8_t> values;
                     values.reserve(addresses.size());
-                    for(int address:addresses) values.push_back(emu.debugPeekCpuMemory(address));
+                    for(int address:addresses) values.push_back(peekCpu(address));
                     return values;
                 };
                 Json changes=Json::array();
