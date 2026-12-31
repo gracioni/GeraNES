@@ -105,6 +105,12 @@ public:
         bool breakOnExactCpuWrite = false;
         uint16_t exactCpuReadAddress = 0x0000;
         uint16_t exactCpuWriteAddress = 0x0000;
+#ifdef GERANES_MCP
+        struct CpuRange { uint16_t first, last; bool write; };
+        std::vector<CpuRange> cpuRanges;
+        struct ReadOverride { uint16_t address; uint8_t value; int compare; };
+        std::vector<ReadOverride> readOverrides;
+#endif
     };
 
     struct DebugBreakpointHit
@@ -1108,6 +1114,21 @@ private:
             : 0xFFFF;
 
         if(m_busInstrumentationEnabled) {
+#ifdef GERANES_MCP
+            // Apply the debugger override after the bus transaction so mapper
+            // reads keep their side effects and watchpoints see the CPU value.
+            if constexpr(accessType == AccessType::Read) {
+                if(m_debugBreakpointsArmed && m_debugBreakpointConfig.enabled) {
+                    for(const auto& patch : m_debugBreakpointConfig.readOverrides) {
+                        if(addr == patch.address && (patch.compare < 0 || data == patch.compare)) {
+                            data = patch.value;
+                            if(updateOpenBusOnRead) m_openBus = data;
+                            break;
+                        }
+                    }
+                }
+            }
+#endif
             processDebugBusAccess<accessType>(static_cast<uint16_t>(addr), data);
         }
 
@@ -1416,6 +1437,15 @@ private:
             return;
         }
 
+#ifdef GERANES_MCP
+        for(const auto& range : m_debugBreakpointConfig.cpuRanges) {
+            if(range.write == isWrite && addr >= range.first && addr <= range.last) {
+                triggerDebugBreakpoint(isWrite ? "CPU write range" : "CPU read range", addr, value, isWrite, true);
+                return;
+            }
+        }
+
+#endif
         if(!isWrite && m_debugBreakpointConfig.breakOnExactCpuRead && addr == m_debugBreakpointConfig.exactCpuReadAddress) {
             triggerDebugBreakpoint("CPU read watch", addr, value, false, true);
             return;
@@ -2096,10 +2126,33 @@ public:
         return result;
     }
 
+#ifdef GERANES_MCP
+    using CpuReadObserver = std::function<void(uint16_t, CpuReadKind, uint8_t)>;
+    void setCpuReadObserver(CpuReadObserver observer) { m_cpuReadObserver = std::move(observer); }
+    using PrgReadObserver = std::function<void(uint16_t, CpuReadKind)>;
+    void setPrgReadObserver(PrgReadObserver observer) { m_prgReadObserver = std::move(observer); }
+
+private:
+    PrgReadObserver m_prgReadObserver;
+    CpuReadObserver m_cpuReadObserver;
+
+public:
+    GERANES_HOT uint8_t read(int addr, CpuReadKind kind = CpuReadKind::Data) override
+    {
+        if(!m_cpuReadObserver && !m_prgReadObserver) return accessBus<AccessType::Read>(addr);
+        if(kind == CpuReadKind::Data && m_cpu.inlineOperandRead()) kind = CpuReadKind::Operand;
+        if(m_prgReadObserver && addr >= 0x8000) m_prgReadObserver(uint16_t(addr), kind);
+        const uint8_t value = accessBus<AccessType::Read>(addr);
+        if(m_cpuReadObserver) m_cpuReadObserver(uint16_t(addr), kind, value);
+        return value;
+    }
+
+#else
     GERANES_HOT uint8_t read(int addr) override
     {
         return accessBus<AccessType::Read>(addr);
     }
+#endif
 
     GERANES_HOT void write(int addr, uint8_t data) override
     {
@@ -2174,7 +2227,7 @@ public:
         return ret;
     }
 
-    bool debugStepInstruction()
+    bool debugStepInstruction(bool renderAudio = false)
     {
         applyPendingNsfControllerActions();
         if(!m_cartridge.isValid() || m_halt) return false;
@@ -2191,7 +2244,7 @@ public:
         m_runningLoop = true;
         while(!steppedInstruction) {
             const int cyclesBefore = m_cpuCyclesAcc;
-            if(!stepEmulationTick<false>(audioRenderCycles, renderedAudioMs, frameReady, true)) {
+            if(!stepEmulationTick<false>(audioRenderCycles, renderedAudioMs, frameReady, !renderAudio)) {
                 break;
             }
 
@@ -2326,14 +2379,14 @@ public:
     std::vector<uint8_t> saveStateToMemory()
     {
         const bool savedNewFrame = m_newFrame;
-        const bool savedFrameStarted = m_frameStarted;
         const bool savedRunningLoop = m_runningLoop;
         const HardwareActions savedHardwareActions = m_hardwareActions;
         const uint32_t savedUpdateCyclesAcc = m_updateCyclesAcc;
         const uint32_t savedAudioRenderCyclesAcc = m_audioRenderCyclesAcc;
 
+        // Keep m_frameStarted. A snapshot taken just after opening a ROM
+        // still needs onFrameStart() to latch the first playback input.
         m_newFrame = false;
-        m_frameStarted = false;
         m_runningLoop = false;
         m_hardwareActions.reset();
         m_updateCyclesAcc = 0;
@@ -2349,7 +2402,6 @@ public:
         reserveHint = data.size();
 
         m_newFrame = savedNewFrame;
-        m_frameStarted = savedFrameStarted;
         m_runningLoop = savedRunningLoop;
         m_hardwareActions = savedHardwareActions;
         m_updateCyclesAcc = savedUpdateCyclesAcc;

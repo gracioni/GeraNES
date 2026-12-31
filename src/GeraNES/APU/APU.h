@@ -17,6 +17,7 @@ namespace GeraNES {
 
 class APU
 {
+    friend struct ApuDebugView;
     IAudioOutput& m_audioOutput;
     Settings& m_settings;
 

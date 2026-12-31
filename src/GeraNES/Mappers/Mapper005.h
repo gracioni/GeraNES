@@ -23,6 +23,7 @@ namespace GeraNES {
 // - Expansion audio (2 pulse channels + PCM DAC) ($5000-$5015)
 class Mapper005 : public BaseMapper
 {
+    friend class MapperDebugView;
 public:
     static constexpr uint32_t kMapperHookCaps =
         BaseMapper::HookCap_UseCustomNameTable |
@@ -649,6 +650,12 @@ public:
 #if GERANES_M005_AUDIO_DEBUG
         resetAudioDebugWindow();
 #endif
+    }
+
+    int mapPrg(int addr) override
+    {
+        const auto w = resolvePrgWindow(addr);
+        return w.ram ? -1 : bankOffset<BankSize::B8K>(w.bank8k & m_prgRom8kMask, addr);
     }
 
     GERANES_HOT uint8_t readPrg(int addr) override
@@ -1383,31 +1390,25 @@ public:
         return value;
     }
 
-    GERANES_HOT uint8_t readChr(int addr) override
+    GERANES_INLINE ChrMapping resolvePattern(int addr, bool consume)
     {
-        int effectiveAddr = applySplitPatternRow(addr);
-
-        // ExRAM mode 1 substitutes only the 2 CHR fetches that follow the attribute fetch.
+        const int effectiveAddr = applySplitPatternRow(addr);
+        uint16_t bank;
         if(!m_isSpriteFetch && m_inFrame && m_renderingEnabled && m_substitutionsEnabled && m_exRamMode == 1 &&
            !splitBackgroundActive() && m_exAttrFetchCounter > 0) {
-            --m_exAttrFetchCounter;
-            uint16_t bank = static_cast<uint16_t>((m_exAttrSelectedChrBank << 2) | ((effectiveAddr >> 10) & 0x03));
-            bank &= m_chr1kMask;
-
-            if(useChrRam()) {
-                return readChrRam<BankSize::B1K>(bank, effectiveAddr);
-            }
-
-            return cd().readChr<BankSize::B1K>(bank, effectiveAddr);
+            if(consume) --m_exAttrFetchCounter;
+            bank = ((m_exAttrSelectedChrBank << 2) | ((effectiveAddr >> 10) & 3)) & m_chr1kMask;
+        } else {
+            bank = resolveChr1kBank(effectiveAddr);
         }
+        return {bankOffset<BankSize::B1K>(bank,effectiveAddr), useChrRam()};
+    }
 
-        uint16_t bank = resolveChr1kBank(effectiveAddr);
+    ChrMapping mapChr(int addr) override { return resolvePattern(addr, false); }
 
-        if(useChrRam()) {
-            return readChrRam<BankSize::B1K>(bank, effectiveAddr);
-        }
-
-        return cd().readChr<BankSize::B1K>(bank, effectiveAddr);
+    GERANES_HOT uint8_t readChr(int addr) override
+    {
+        return readMappedChr(resolvePattern(addr, true));
     }
 
     GERANES_HOT float getExpansionAudioSample() override

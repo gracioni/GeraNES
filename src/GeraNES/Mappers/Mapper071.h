@@ -34,14 +34,20 @@ public:
         else m_PRGReg = data & m_PRGRegMask;
     }
 
-    GERANES_HOT uint8_t readPrg(int addr) override
+    GERANES_INLINE int mapPrg(int addr) override
     {
         switch(addr>>14) { //addr/16K
-            case 0: return cd().readPrg<BankSize::B16K>(m_PRGReg,addr);
-            case 1: return cd().readPrg<BankSize::B16K>(cd().numberOfPRGBanks<BankSize::B16K>()-1,addr);
+            case 0: return bankOffset<BankSize::B16K>(m_PRGReg,addr);
+            case 1: return bankOffset<BankSize::B16K>(cd().numberOfPRGBanks<BankSize::B16K>()-1,addr);
         }
 
-        return 0;
+        return -1;
+    }
+
+    GERANES_HOT uint8_t readPrg(int addr) override
+    {
+        const int offset = Mapper071::mapPrg(addr);
+        return offset < 0 ? 0 : cd().readPrg(offset);
     }
 
     GERANES_HOT MirroringType mirroringType() override

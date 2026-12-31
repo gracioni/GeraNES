@@ -8,6 +8,7 @@ namespace GeraNES {
 
 class Mapper010 : public BaseMapper
 {
+    friend class MapperDebugView;
 private:
 
     uint8_t m_PRGRegMask = 0;
@@ -57,31 +58,33 @@ public:
         }
     }
 
-    GERANES_HOT uint8_t readPrg(int addr) override
+    GERANES_INLINE int mapPrg(int addr) override
     {
         addr &= 0x7FFF;
 
-        if(addr < 0x4000) return cd().readPrg<BankSize::B16K>(m_PRGReg,addr);
-        return cd().readPrg<BankSize::B16K>(numberOfPRG16kBanks-1,addr);
+        if(addr < 0x4000) return bankOffset<BankSize::B16K>(m_PRGReg,addr);
+        return bankOffset<BankSize::B16K>(numberOfPRG16kBanks-1,addr);
+    }
+
+    GERANES_HOT uint8_t readPrg(int addr) override
+    {
+        const int offset = Mapper010::mapPrg(addr);
+        return offset < 0 ? 0 : cd().readPrg(offset);
+    }
+
+    GERANES_INLINE ChrMapping mapChr(int addr) override
+    {
+        if(hasChrRam()) return BaseMapper::mapChr(addr);
+        const int bank = addr < 0x1000 ? (m_latch1 ? m_CHRReg0B : m_CHRReg0A)
+                                       : (m_latch2 ? m_CHRReg1B : m_CHRReg1A);
+        return {bankOffset<BankSize::B4K>(bank,addr), false};
     }
 
     GERANES_HOT uint8_t readChr(int addr) override
     {
         if(hasChrRam()) return BaseMapper::readChr(addr);
-
-        uint8_t ret = 0;
-
+        uint8_t ret = readMappedChr(Mapper010::mapChr(addr));
         addr &= 0x1FFF;
-
-        if(addr < 0x1000) {
-            if(!m_latch1) ret = cd().readChr<BankSize::B4K>(m_CHRReg0A, addr);
-            else ret = cd().readChr<BankSize::B4K>(m_CHRReg0B, addr);
-        }
-        else {
-            if(!m_latch2) ret = cd().readChr<BankSize::B4K>(m_CHRReg1A, addr);
-            else ret = cd().readChr<BankSize::B4K>(m_CHRReg1B, addr);
-        }
-
         if(addr == 0x0FD8) m_latch1 = false;
         else if(addr == 0x0FE8) m_latch1 = true;
         else if(addr >= 0x1FD8 && addr <= 0x1FDF) m_latch2 = false;

@@ -5,29 +5,21 @@
 #include <string>
 
 #include "AppBootstrap.h"
+#include "CommandLineArgs.h"
 #include "GeraNES/defines.h"
 #include "CrashHandler.h"
 #include "GeraNESApp/GeraNESApp.h"
 #include "HealthCheck.h"
+#ifdef GERANES_MCP_LAUNCHER
+#include "McpLauncher.h"
+#endif
 #include "Test.h"
 
 using namespace GeraNES;
+using namespace CommandLineArgs;
 
 namespace
 {
-    std::filesystem::path resolveInputPath(const std::filesystem::path& originalCwd, const char* rawPath)
-    {
-        if(rawPath == nullptr || rawPath[0] == '\0') {
-            return {};
-        }
-
-        const std::filesystem::path inputPath(rawPath);
-        const std::filesystem::path resolved = inputPath.is_absolute()
-            ? inputPath
-            : (originalCwd / inputPath);
-        return resolved.lexically_normal();
-    }
-
     void printHelp()
     {
         std::cout
@@ -37,6 +29,9 @@ namespace
             << "  GeraNES --help\n"
             << "  GeraNES --version\n"
             << "  GeraNES --run <rom_path>\n"
+#ifdef GERANES_MCP_LAUNCHER
+            << "  GeraNES --mcp <rom_path> [--mcp-router] [--mcp-http <port>]\n"
+#endif
             << "  GeraNES --test <rom_path>\n"
             << "  GeraNES --healthcheck <rom_path> <out_dir> [--seed <n>] [--sim-seconds <n>] [--shot-interval <n>]\n\n"
             << "Commands:\n"
@@ -68,23 +63,16 @@ namespace
             << "  Note: artifacts are written to <out_dir>/<rom_name>/\n";
     }
 
-    bool parseUintArg(const char* value, uint32_t& outValue)
-    {
-        if(value == nullptr || value[0] == '\0') return false;
-
-        char* end = nullptr;
-        const unsigned long parsed = std::strtoul(value, &end, 10);
-        if(end == value || (end != nullptr && *end != '\0')) return false;
-        if(parsed > std::numeric_limits<uint32_t>::max()) return false;
-
-        outValue = static_cast<uint32_t>(parsed);
-        return true;
-    }
 }
 
 int main(int argc, char* argv[])
 {
     const std::filesystem::path originalCwd = std::filesystem::current_path();
+#ifdef GERANES_MCP_LAUNCHER
+    if(argc >= 2 && std::string(argv[1]) == "--mcp") {
+        return launchMcp(argv);
+    }
+#endif
     std::filesystem::path runRomPath;
     std::filesystem::path testRomPath;
     std::filesystem::path healthcheckRomPath;

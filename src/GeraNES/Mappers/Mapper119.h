@@ -44,34 +44,34 @@ public:
         chrRam()[addr] = data;
     }
 
-    GERANES_HOT uint8_t readChr(int addr) override
+    GERANES_INLINE ChrMapping mapChr(int addr) override
     {
 
         if(!m_chrMode)
         {
             switch(addr>>10) {
             case 0:
-            case 1: if(m_chrReg[0]&CHRRAM_BIT_MASK) return readChrRam<BankSize::B2K>((m_chrReg[0]&m_chrRamMask)>>1,addr); break;
+            case 1: if(m_chrReg[0]&CHRRAM_BIT_MASK) return {bankOffset<BankSize::B2K>((m_chrReg[0]&m_chrRamMask)>>1,addr) & 0x1fff, true}; break;
             case 2:
-            case 3: if(m_chrReg[1]&CHRRAM_BIT_MASK) return readChrRam<BankSize::B2K>((m_chrReg[1]&m_chrRamMask)>>1,addr); break;
-            case 4: if(m_chrReg[2]&CHRRAM_BIT_MASK) return readChrRam<BankSize::B1K>(m_chrReg[2]&m_chrRamMask,addr); break;
-            case 5: if(m_chrReg[3]&CHRRAM_BIT_MASK) return readChrRam<BankSize::B1K>(m_chrReg[3]&m_chrRamMask,addr); break;
-            case 6: if(m_chrReg[4]&CHRRAM_BIT_MASK) return readChrRam<BankSize::B1K>(m_chrReg[4]&m_chrRamMask,addr); break;
-            case 7: if(m_chrReg[5]&CHRRAM_BIT_MASK) return readChrRam<BankSize::B1K>(m_chrReg[5]&m_chrRamMask,addr); break;
+            case 3: if(m_chrReg[1]&CHRRAM_BIT_MASK) return {bankOffset<BankSize::B2K>((m_chrReg[1]&m_chrRamMask)>>1,addr) & 0x1fff, true}; break;
+            case 4: if(m_chrReg[2]&CHRRAM_BIT_MASK) return {bankOffset<BankSize::B1K>(m_chrReg[2]&m_chrRamMask,addr) & 0x1fff, true}; break;
+            case 5: if(m_chrReg[3]&CHRRAM_BIT_MASK) return {bankOffset<BankSize::B1K>(m_chrReg[3]&m_chrRamMask,addr) & 0x1fff, true}; break;
+            case 6: if(m_chrReg[4]&CHRRAM_BIT_MASK) return {bankOffset<BankSize::B1K>(m_chrReg[4]&m_chrRamMask,addr) & 0x1fff, true}; break;
+            case 7: if(m_chrReg[5]&CHRRAM_BIT_MASK) return {bankOffset<BankSize::B1K>(m_chrReg[5]&m_chrRamMask,addr) & 0x1fff, true}; break;
             }
 
         }
         else
         {
             switch(addr>>10) {
-            case 0: if(m_chrReg[2]&CHRRAM_BIT_MASK) return readChrRam<BankSize::B1K>(m_chrReg[2]&m_chrRamMask,addr); break;
-            case 1: if(m_chrReg[3]&CHRRAM_BIT_MASK) return readChrRam<BankSize::B1K>(m_chrReg[3]&m_chrRamMask,addr); break;
-            case 2: if(m_chrReg[4]&CHRRAM_BIT_MASK) return readChrRam<BankSize::B1K>(m_chrReg[4]&m_chrRamMask,addr); break;
-            case 3: if(m_chrReg[5]&CHRRAM_BIT_MASK) return readChrRam<BankSize::B1K>(m_chrReg[5]&m_chrRamMask,addr); break;
+            case 0: if(m_chrReg[2]&CHRRAM_BIT_MASK) return {bankOffset<BankSize::B1K>(m_chrReg[2]&m_chrRamMask,addr) & 0x1fff, true}; break;
+            case 1: if(m_chrReg[3]&CHRRAM_BIT_MASK) return {bankOffset<BankSize::B1K>(m_chrReg[3]&m_chrRamMask,addr) & 0x1fff, true}; break;
+            case 2: if(m_chrReg[4]&CHRRAM_BIT_MASK) return {bankOffset<BankSize::B1K>(m_chrReg[4]&m_chrRamMask,addr) & 0x1fff, true}; break;
+            case 3: if(m_chrReg[5]&CHRRAM_BIT_MASK) return {bankOffset<BankSize::B1K>(m_chrReg[5]&m_chrRamMask,addr) & 0x1fff, true}; break;
             case 4:
-            case 5: if(m_chrReg[0]&CHRRAM_BIT_MASK) return readChrRam<BankSize::B2K>((m_chrReg[0]&m_chrRamMask)>>1,addr); break;
+            case 5: if(m_chrReg[0]&CHRRAM_BIT_MASK) return {bankOffset<BankSize::B2K>((m_chrReg[0]&m_chrRamMask)>>1,addr) & 0x1fff, true}; break;
             case 6:
-            case 7: if(m_chrReg[1]&CHRRAM_BIT_MASK) return readChrRam<BankSize::B2K>((m_chrReg[1]&m_chrRamMask)>>1,addr); break;
+            case 7: if(m_chrReg[1]&CHRRAM_BIT_MASK) return {bankOffset<BankSize::B2K>((m_chrReg[1]&m_chrRamMask)>>1,addr) & 0x1fff, true}; break;
             }
         }
 
@@ -79,31 +79,36 @@ public:
         {
             switch(addr >> 10) { // addr/1k
             case 0:
-            case 1: return cd().readChr<BankSize::B2K>((m_chrReg[0]&m_chrMask)>>1,addr);
+            case 1: return {bankOffset<BankSize::B2K>((m_chrReg[0]&m_chrMask)>>1,addr), false};
             case 2:
-            case 3: return cd().readChr<BankSize::B2K>((m_chrReg[1]&m_chrMask)>>1,addr);
-            case 4: return cd().readChr<BankSize::B1K>(m_chrReg[2]&m_chrMask,addr);
-            case 5: return cd().readChr<BankSize::B1K>(m_chrReg[3]&m_chrMask,addr);
-            case 6: return cd().readChr<BankSize::B1K>(m_chrReg[4]&m_chrMask,addr);
-            case 7: return cd().readChr<BankSize::B1K>(m_chrReg[5]&m_chrMask,addr);
+            case 3: return {bankOffset<BankSize::B2K>((m_chrReg[1]&m_chrMask)>>1,addr), false};
+            case 4: return {bankOffset<BankSize::B1K>(m_chrReg[2]&m_chrMask,addr), false};
+            case 5: return {bankOffset<BankSize::B1K>(m_chrReg[3]&m_chrMask,addr), false};
+            case 6: return {bankOffset<BankSize::B1K>(m_chrReg[4]&m_chrMask,addr), false};
+            case 7: return {bankOffset<BankSize::B1K>(m_chrReg[5]&m_chrMask,addr), false};
             }
         }
         else
         {
             switch(addr>>10) {
-            case 0: return cd().readChr<BankSize::B1K>(m_chrReg[2]&m_chrMask,addr);
-            case 1: return cd().readChr<BankSize::B1K>(m_chrReg[3]&m_chrMask,addr);
-            case 2: return cd().readChr<BankSize::B1K>(m_chrReg[4]&m_chrMask,addr);
-            case 3: return cd().readChr<BankSize::B1K>(m_chrReg[5]&m_chrMask,addr);
+            case 0: return {bankOffset<BankSize::B1K>(m_chrReg[2]&m_chrMask,addr), false};
+            case 1: return {bankOffset<BankSize::B1K>(m_chrReg[3]&m_chrMask,addr), false};
+            case 2: return {bankOffset<BankSize::B1K>(m_chrReg[4]&m_chrMask,addr), false};
+            case 3: return {bankOffset<BankSize::B1K>(m_chrReg[5]&m_chrMask,addr), false};
             case 4:
-            case 5: return cd().readChr<BankSize::B2K>((m_chrReg[0]&m_chrMask)>>1,addr);
+            case 5: return {bankOffset<BankSize::B2K>((m_chrReg[0]&m_chrMask)>>1,addr), false};
             case 6:
-            case 7: return cd().readChr<BankSize::B2K>((m_chrReg[1]&m_chrMask)>>1,addr);
+            case 7: return {bankOffset<BankSize::B2K>((m_chrReg[1]&m_chrMask)>>1,addr), false};
             }
 
         }
 
-        return 0;
+        return {};
+    }
+
+    GERANES_HOT uint8_t readChr(int addr) override
+    {
+        return readMappedChr(Mapper119::mapChr(addr));
     }
 
     GERANES_HOT void writeChr(int addr, uint8_t data) override

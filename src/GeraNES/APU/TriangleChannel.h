@@ -7,6 +7,7 @@ namespace GeraNES {
 
 class TriangleChannel
 {
+    friend struct ApuDebugView;
 
 private:
 

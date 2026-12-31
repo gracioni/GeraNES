@@ -7,6 +7,7 @@ namespace GeraNES {
 
 class PulseChannel
 {
+    friend struct ApuDebugView;
 private:
 
     bool m_enabled;

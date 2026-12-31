@@ -9,6 +9,7 @@
 #include "DebugEvents.h"
 
 #include <array>
+#include <functional>
 #include <algorithm>
 #include <vector>
 
@@ -102,6 +103,12 @@ private:
 
     uint8_t m_currentPixelColorIndex;
 
+#ifdef GERANES_MCP
+    std::function<void(uint16_t)> m_chrReadObserver;
+    // Debug only. Notify from the actual transfer, never by reading the bus again.
+    std::function<void(uint16_t,bool,uint8_t)> m_memoryObserver;
+    std::function<void(uint8_t,uint8_t)> m_oamWriteObserver;
+#endif
     int m_scanline;
     int m_cycle;
 
@@ -391,6 +398,12 @@ private:
 
         addr = normalizePpuAddress(addr);
 
+        if constexpr(writeFlag && affectsTheBus) {
+#ifdef GERANES_MCP
+            if(m_memoryObserver) m_memoryObserver(addr,true,data);
+#endif
+        }
+
         if(addr < 0x2000)
         {
             m_cartridge.setPpuFetchSource(m_isSpritePatternFetch);
@@ -399,7 +412,18 @@ private:
                 ++m_debugChrGeneration;
             }
             else {
+                if constexpr(affectsTheBus) {
+                    // Observe the bank before reads that change the MMC2/MMC4 latch.
+#ifdef GERANES_MCP
+                    if(m_chrReadObserver) m_chrReadObserver(addr);
+#endif
+                }
                 uint8_t value = m_cartridge.readChr(addr);
+                if constexpr(affectsTheBus) {
+#ifdef GERANES_MCP
+                    if(m_memoryObserver) m_memoryObserver(addr,false,value);
+#endif
+                }
                 commitPendingDataLatch(value);
                 return value;
             }
@@ -416,6 +440,11 @@ private:
             }
             else {
                 uint8_t value = readNameTable(addrIndex, nameTableAddr);
+                if constexpr(affectsTheBus) {
+#ifdef GERANES_MCP
+                    if(m_memoryObserver) m_memoryObserver(addr,false,value);
+#endif
+                }
                 commitPendingDataLatch(value);
                 return value;
             }
@@ -431,6 +460,11 @@ private:
             }
             else {
                 uint8_t value = m_palette[paletteAddr - 0x3F00];
+                if constexpr(affectsTheBus) {
+#ifdef GERANES_MCP
+                    if(m_memoryObserver) m_memoryObserver(addr,false,value);
+#endif
+                }
                 commitPendingDataLatch(value);
                 return value;
             }
@@ -562,6 +596,21 @@ private:
         m_needUpdateState = true;
     }
 
+    // Deferred $2007 reads consume CHR data without driving the bus again.
+    // Keep these separate from viewer-only fake reads.
+    GERANES_INLINE uint8_t readPendingDataLatch()
+    {
+        const uint16_t addr = m_deferredPpuIo.pendingDataLatchAddr & 0x3FFF;
+#ifdef GERANES_MCP
+        if(addr < 0x2000 && m_chrReadObserver) m_chrReadObserver(addr);
+#endif
+        const auto value = fakeReadPpuMemory(addr);
+#ifdef GERANES_MCP
+        if(m_memoryObserver) m_memoryObserver(addr,false,value);
+#endif
+        return value;
+    }
+
     GERANES_INLINE void completePendingPpuDataReadUpdate()
     {
         if(!hasPendingPpuDataReadUpdate()) {
@@ -569,7 +618,7 @@ private:
         }
 
         if(m_deferredPpuIo.pendingDataLatchUpdate) {
-            m_dataLatch = fakeReadPpuMemory(m_deferredPpuIo.pendingDataLatchAddr & 0x3FFF);
+            m_dataLatch = readPendingDataLatch();
             m_deferredPpuIo.pendingDataLatchUpdate = false;
         }
 
@@ -716,7 +765,7 @@ private:
         }
 
         if(!isActivelyRendering()) {
-            m_dataLatch = fakeReadPpuMemory(m_deferredPpuIo.pendingDataLatchAddr & 0x3FFF);
+            m_dataLatch = readPendingDataLatch();
             m_deferredPpuIo.pendingDataLatchUpdate = false;
         }
         else {
@@ -1372,6 +1421,33 @@ yyy NN YYYYY XXXXX
     void debugWriteSecondaryOam(uint8_t addr, uint8_t data)
     {
         m_secondaryOam[addr & 0x1F] = data;
+    }
+
+#ifdef GERANES_MCP
+    void setOamWriteObserver(std::function<void(uint8_t,uint8_t)> observer) {
+        m_oamWriteObserver=std::move(observer);
+    }
+
+    void setMemoryObserver(std::function<void(uint16_t,bool,uint8_t)> observer) {
+        m_memoryObserver=std::move(observer);
+    }
+
+    void setChrReadObserver(std::function<void(uint16_t)> observer) {
+        m_chrReadObserver = std::move(observer);
+    }
+
+#endif
+    struct DebugRegisters {
+        uint16_t v, t;
+        uint8_t x, oamAddress;
+        bool w, vblank, overflow, nmiEnabled, backgroundEnabled;
+        int spriteHeight, spriteTable, increment;
+    };
+
+    DebugRegisters debugRegisters() const {
+        return {m_reg_v, m_reg_t, m_reg_x, m_oamAddr, m_reg_w, m_VBlankHasStarted,
+                m_spriteOverflow, m_NMIOnVBlank, m_backgroundEnabled, int(m_spriteHeight),
+                int(m_spritePatternTableAddress), int(m_VRAMAddressIncrement)};
     }
 
     int debugBackgroundPatternTableAddress() const
@@ -2826,6 +2902,9 @@ yyy NN YYYYY XXXXX
                 data &= 0xE3;
             }
             m_primaryOam[m_oamAddr] = data;
+#ifdef GERANES_MCP
+            if(m_oamWriteObserver) m_oamWriteObserver(m_oamAddr,data);
+#endif
             m_oamAddr++;
         } else {
             //"Writes to OAMDATA during rendering (on the pre-render line and the visible lines 0-239, provided either sprite or background rendering is enabled) do not modify values in OAM, 
@@ -2904,6 +2983,9 @@ yyy NNYY YYYX XXXX
         
         if(isOnPaletteAddr()) {
             ret = fakeReadPpuMemory(m_reg_v&0x3FFF); //palette
+#ifdef GERANES_MCP
+            if(m_memoryObserver) m_memoryObserver(m_reg_v&0x3FFF,false,ret);
+#endif
             if(activelyRendering) {
                 armDeferredDataLatch(static_cast<uint16_t>(m_reg_v & 0x2FFF));
                 armDeferredVideoRamIncrement();
@@ -2995,6 +3077,9 @@ yyy NNYY YYYX XXXX
         }
 
         if(isOnPaletteAddr()) {
+#ifdef GERANES_MCP
+            if(m_memoryObserver) m_memoryObserver(m_reg_v&0x3FFF,true,data);
+#endif
             fakeWritePpuMemory(m_reg_v, data); //palette
         }
         else {

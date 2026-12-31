@@ -18,17 +18,28 @@ public:
     {
     }
 
+    GERANES_INLINE int mapPrg(int addr) override
+    {
+        if(addr < 0x4000) return bankOffset<BankSize::B16K>(0,addr);
+        return bankOffset<BankSize::B16K>(cd().numberOfPRGBanks<BankSize::B16K>()-1,addr);
+    }
+
     GERANES_HOT uint8_t readPrg(int addr) override
     {
-        if(addr < 0x4000) return cd().readPrg<BankSize::B16K>(0,addr);
-        return cd().readPrg<BankSize::B16K>(cd().numberOfPRGBanks<BankSize::B16K>()-1,addr);
+        const int offset = Mapper000::mapPrg(addr);
+        return offset < 0 ? 0 : cd().readPrg(offset);
+    }
+
+    GERANES_INLINE ChrMapping mapChr(int addr) override
+    {
+        if(hasChrRam()) return BaseMapper::mapChr(addr);
+
+        return {bankOffset<BankSize::B8K>(0,addr), false};
     }
 
     GERANES_HOT uint8_t readChr(int addr) override
     {
-        if(hasChrRam()) return BaseMapper::readChr(addr);
-
-        return cd().readChr<BankSize::B8K>(0,addr);
+        return readMappedChr(Mapper000::mapChr(addr));
     }   
 
     void serialization(SerializationBase& s) override

@@ -604,6 +604,7 @@ if(NOT EMSCRIPTEN)
 endif()
 
 set(GERANES_LIBRARY_SOURCES ${CPP_FILES})
+list(REMOVE_ITEM GERANES_LIBRARY_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/src/McpMain.cpp")
 list(FILTER GERANES_LIBRARY_SOURCES EXCLUDE REGEX ".*/src/main\\.cpp$")
 list(FILTER GERANES_LIBRARY_SOURCES EXCLUDE REGEX ".*/src/resources\\.rc$")
 
@@ -732,7 +733,18 @@ endif()
 
 target_compile_features(${GERANES_APP_TARGET} PUBLIC cxx_std_20)
 if(NOT EMSCRIPTEN AND NOT ANDROID)
-    add_dependencies(${GERANES_APP_TARGET} copy_runtime_data)
+    # Keep instrumented emulator headers out of all gameplay translation units.
+    add_executable(GeraNESMcp src/McpMain.cpp
+        src/GeraNESApp/InputBindingInfos.cpp
+        src/GeraNESApp/AppSettings.cpp
+        src/GeraNESApp/AudioOutputBase.cpp)
+    target_compile_definitions(GeraNESMcp PRIVATE GERANES_MCP)
+    target_link_libraries(GeraNESMcp PRIVATE GeraNESLib geranes_warnings)
+    if(MINGW)
+        target_compile_options(GeraNESMcp PRIVATE -Wa,-mbig-obj)
+    endif()
+    target_compile_definitions(${GERANES_APP_TARGET} PRIVATE GERANES_MCP_LAUNCHER)
+    add_dependencies(${GERANES_APP_TARGET} copy_runtime_data GeraNESMcp)
 endif()
 if(MINGW)
     target_compile_options(${GERANES_APP_TARGET} PRIVATE -Wa,-mbig-obj)

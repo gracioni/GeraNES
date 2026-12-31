@@ -53,7 +53,7 @@ inline void DMA::processPending(
 
     startDmaCycle(cpu);
     if(!(m_dmcAbortPending && skipDummyReads)) {
-        dmaBusRead(readAddress, !controllerReadAddress || !dmcControllerGetConflict);
+        dmaBusRead(readAddress, !controllerReadAddress || !dmcControllerGetConflict, CpuReadKind::Dummy);
     }
     cpu.endCycle<DmaCycle::Yes>();
 
@@ -75,7 +75,7 @@ inline void DMA::processPending(
                 startDmaCycle(cpu);
                 if(m_dmcAbortPending) {
                     if(!skipDummyReads) {
-                        dmaBusRead(readAddress, true);
+                        dmaBusRead(readAddress, true, CpuReadKind::Dummy);
                     }
                     cpu.endCycle<DmaCycle::Yes>();
                     m_dmcDmaRunning = false;
@@ -100,7 +100,7 @@ inline void DMA::processPending(
             } else {
                 startDmaCycle(cpu);
                 if(!skipDummyReads) {
-                    dmaBusRead(readAddress, true);
+                    dmaBusRead(readAddress, true, CpuReadKind::Dummy);
                 }
                 cpu.endCycle<DmaCycle::Yes>();
             }
@@ -118,7 +118,7 @@ inline void DMA::processPending(
             } else {
                 startDmaCycle(cpu);
                 if(!skipDummyReads) {
-                    dmaBusRead(readAddress, true);
+                    dmaBusRead(readAddress, true, CpuReadKind::Dummy);
                 }
                 cpu.endCycle<DmaCycle::Yes>();
             }

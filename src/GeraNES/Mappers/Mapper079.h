@@ -36,15 +36,26 @@ public:
         m_prgBank = ((data >> 3) & 0x01) & m_prgMask;
     }
 
+    GERANES_INLINE int mapPrg(int addr) override
+    {
+        return bankOffset<BankSize::B32K>(m_prgBank, addr);
+    }
+
     GERANES_HOT uint8_t readPrg(int addr) override
     {
-        return cd().readPrg<BankSize::B32K>(m_prgBank, addr);
+        const int offset = Mapper079::mapPrg(addr);
+        return offset < 0 ? 0 : cd().readPrg(offset);
+    }
+
+    GERANES_INLINE ChrMapping mapChr(int addr) override
+    {
+        if(hasChrRam()) return {bankOffset<BankSize::B8K>(m_chrBank, addr), true};
+        return {bankOffset<BankSize::B8K>(m_chrBank, addr), false};
     }
 
     GERANES_HOT uint8_t readChr(int addr) override
     {
-        if(hasChrRam()) return readChrRam<BankSize::B8K>(m_chrBank, addr);
-        return cd().readChr<BankSize::B8K>(m_chrBank, addr);
+        return readMappedChr(Mapper079::mapChr(addr));
     }
 
     GERANES_HOT void writeChr(int addr, uint8_t data) override

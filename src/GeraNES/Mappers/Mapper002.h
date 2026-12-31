@@ -7,6 +7,7 @@ namespace GeraNES {
 //UxROM
 class Mapper002 : public BaseMapper
 {
+    friend class MapperDebugView;
 private:
 
     int m_selectedBank = 0;
@@ -21,10 +22,16 @@ public:
         m_hasBusConflicts = (cd.subMapperId() == 2);
     }
 
+    GERANES_INLINE int mapPrg(int addr) override
+    {
+        if(addr < 0x4000) return bankOffset<BankSize::B16K>(m_selectedBank,addr);
+        return bankOffset<BankSize::B16K>(cd().numberOfPRGBanks<BankSize::B16K>()-1,addr);
+    }
+
     GERANES_HOT uint8_t readPrg(int addr) override
     {
-        if(addr < 0x4000) return cd().readPrg<BankSize::B16K>(m_selectedBank,addr);
-        return cd().readPrg<BankSize::B16K>(cd().numberOfPRGBanks<BankSize::B16K>()-1,addr);
+        const int offset = Mapper002::mapPrg(addr);
+        return offset < 0 ? 0 : cd().readPrg(offset);
     }
 
     GERANES_HOT void writePrg(int addr, uint8_t data) override

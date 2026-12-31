@@ -464,22 +464,33 @@ public:
         if(uses6000WriteRange()) writeRegister(static_cast<uint8_t>(addr), data);
     }
 
-    GERANES_HOT uint8_t readPrg(int addr) override
+    GERANES_INLINE int mapPrg(int addr) override
     {
         const uint8_t prgBank = static_cast<uint8_t>((m_PRGBank | m_PRGBankSelect) & m_PRGMask);
         const uint8_t fixedBank = static_cast<uint8_t>((0x0F | m_PRGBankSelect) & m_PRGMask);
 
-        if(addr < 0x4000) return cd().readPrg<BankSize::B16K>(prgBank,addr);
+        if(addr < 0x4000) return bankOffset<BankSize::B16K>(prgBank,addr);
         if(usesChrBankPrgSelect()) {
-            return cd().readPrg<BankSize::B16K>(fixedBank, addr);
+            return bankOffset<BankSize::B16K>(fixedBank, addr);
         }
-        return cd().readPrg<BankSize::B16K>(cd().numberOfPRGBanks<BankSize::B16K>()-1,addr);
+        return bankOffset<BankSize::B16K>(cd().numberOfPRGBanks<BankSize::B16K>()-1,addr);
+    }
+
+    GERANES_HOT uint8_t readPrg(int addr) override
+    {
+        const int offset = Mapper016::mapPrg(addr);
+        return offset < 0 ? 0 : cd().readPrg(offset);
+    }
+
+    GERANES_INLINE ChrMapping mapChr(int addr) override
+    {
+        addr &= 0x1FFF;
+        return {bankOffset<BankSize::B1K>(m_CHRBank[(addr/0x0400)&0x07], addr), hasChrRam()};
     }
 
     GERANES_HOT uint8_t readChr(int addr) override
     {
-        addr &= 0x1FFF;
-        return readChrBank<BankSize::B1K>(m_CHRBank[(addr/0x0400)&0x07], addr);
+        return readMappedChr(Mapper016::mapChr(addr));
     }
 
     GERANES_HOT void writeChr(int addr, uint8_t data) override

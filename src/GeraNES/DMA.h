@@ -45,11 +45,11 @@ private:
         }
     }
 
-    uint8_t dmaBusRead(uint16_t addr, bool enableInputClock)
+    uint8_t dmaBusRead(uint16_t addr, bool enableInputClock, CpuReadKind kind = CpuReadKind::Dma)
     {
         m_dmaReadInProgress = true;
         m_dmaReadInputClockMask = enableInputClock ? inputClockMaskForAddr(addr) : 0x00;
-        const uint8_t value = m_bus.read(addr);
+        const uint8_t value = m_bus.read(addr, kind);
         m_dmaReadInProgress = false;
         m_dmaReadInputClockMask = 0x00;
         return value;

@@ -27,13 +27,19 @@ public:
         m_chrMask = calculateMask(cd.numberOfCHRBanks<BankSize::B8K>());
     }
 
-    GERANES_HOT uint8_t readPrg(int addr) override
+    GERANES_INLINE int mapPrg(int addr) override
     {
         // Fixed PRG mapping.
         if(cd().numberOfPRGBanks<BankSize::B16K>() == 1) {
-            return cd().readPrg<BankSize::B16K>(0, addr);
+            return bankOffset<BankSize::B16K>(0, addr);
         }
-        return cd().readPrg<BankSize::B32K>(0, addr);
+        return bankOffset<BankSize::B32K>(0, addr);
+    }
+
+    GERANES_HOT uint8_t readPrg(int addr) override
+    {
+        const int offset = Mapper087::mapPrg(addr);
+        return offset < 0 ? 0 : cd().readPrg(offset);
     }
 
     GERANES_HOT void writeSaveRam(int /*addr*/, uint8_t data) override
@@ -41,10 +47,15 @@ public:
         m_chrReg = decodeChrBank(data) & m_chrMask;
     }
 
+    GERANES_INLINE ChrMapping mapChr(int addr) override
+    {
+        if(hasChrRam()) return BaseMapper::mapChr(addr);
+        return {bankOffset<BankSize::B8K>(m_chrReg, addr), false};
+    }
+
     GERANES_HOT uint8_t readChr(int addr) override
     {
-        if(hasChrRam()) return BaseMapper::readChr(addr);
-        return cd().readChr<BankSize::B8K>(m_chrReg, addr);
+        return readMappedChr(Mapper087::mapChr(addr));
     }
 
     void reset() override

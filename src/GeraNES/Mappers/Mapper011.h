@@ -6,6 +6,7 @@ namespace GeraNES {
 
 class Mapper011 : public BaseMapper
 {
+    friend class MapperDebugView;
 private:
 
     uint8_t m_PRGMask = 0;
@@ -28,18 +29,29 @@ public:
         m_CHRBank = ((data&0xF0)>>4)&m_CHRMask;
     };
 
-    GERANES_HOT uint8_t readPrg(int addr) override
+    GERANES_INLINE int mapPrg(int addr) override
     {
         addr &= 0x7FFF;
-        return cd().readPrg<BankSize::B32K>(m_PRGBank, addr);
+        return bankOffset<BankSize::B32K>(m_PRGBank, addr);
+    }
+
+    GERANES_HOT uint8_t readPrg(int addr) override
+    {
+        const int offset = Mapper011::mapPrg(addr);
+        return offset < 0 ? 0 : cd().readPrg(offset);
+    }
+
+    GERANES_INLINE ChrMapping mapChr(int addr) override
+    {
+        if(hasChrRam()) return BaseMapper::mapChr(addr);
+
+        addr &= 0x1FFF;
+        return {bankOffset<BankSize::B8K>(m_CHRBank,addr), false};
     }
 
     GERANES_HOT uint8_t readChr(int addr) override
     {
-        if(hasChrRam()) return BaseMapper::readChr(addr);
-
-        addr &= 0x1FFF;
-        return cd().readChr<BankSize::B8K>(m_CHRBank,addr);
+        return readMappedChr(Mapper011::mapChr(addr));
     }
 
     void reset() override

@@ -104,32 +104,43 @@ public:
 
     }
 
-    GERANES_HOT uint8_t readPrg(int addr) override
+    GERANES_INLINE int mapPrg(int addr) override
     {
         switch(addr>>13) { // addr/8192
-        case 0: return cd().readPrg<BankSize::B8K>(m_PRGReg[0],addr);
-        case 1: return cd().readPrg<BankSize::B8K>(m_PRGReg[1],addr);
-        case 2: return cd().readPrg<BankSize::B8K>(m_PRGReg[2],addr);
-        case 3: return cd().readPrg<BankSize::B8K>(cd().numberOfPRGBanks<BankSize::B8K>()-1,addr);
+        case 0: return bankOffset<BankSize::B8K>(m_PRGReg[0],addr);
+        case 1: return bankOffset<BankSize::B8K>(m_PRGReg[1],addr);
+        case 2: return bankOffset<BankSize::B8K>(m_PRGReg[2],addr);
+        case 3: return bankOffset<BankSize::B8K>(cd().numberOfPRGBanks<BankSize::B8K>()-1,addr);
         }
 
-        return 0;
+        return -1;
     }
 
-    GERANES_HOT uint8_t readChr(int addr) override
+    GERANES_HOT uint8_t readPrg(int addr) override
     {
-        if(hasChrRam()) return BaseMapper::readChr(addr);
+        const int offset = Mapper019::mapPrg(addr);
+        return offset < 0 ? 0 : cd().readPrg(offset);
+    }
+
+    GERANES_INLINE ChrMapping mapChr(int addr) override
+    {
+        if(hasChrRam()) return BaseMapper::mapChr(addr);
 
         int index = addr >> 10; // addr/0x400
 
         if(index < 4) {
-            if(m_CHRReg[index] >= 0xE0 && !m_lowCHRRAMDisable) return readChrRam<BankSize::B1K>(m_CHRReg[index]-0xE0,addr);
+            if(m_CHRReg[index] >= 0xE0 && !m_lowCHRRAMDisable) return {bankOffset<BankSize::B1K>(m_CHRReg[index]-0xE0,addr), true};
         }
         else {
-            if(m_CHRReg[index] >= 0xE0 && !m_highCHRRAMDisable) return readChrRam<BankSize::B1K>(m_CHRReg[index]-0xE0,addr);
+            if(m_CHRReg[index] >= 0xE0 && !m_highCHRRAMDisable) return {bankOffset<BankSize::B1K>(m_CHRReg[index]-0xE0,addr), true};
         }
 
-        return cd().readChr<BankSize::B1K>(m_CHRReg[index]&m_CHRREGMask,addr);
+        return {bankOffset<BankSize::B1K>(m_CHRReg[index]&m_CHRREGMask,addr), false};
+    }
+
+    GERANES_HOT uint8_t readChr(int addr) override
+    {
+        return readMappedChr(Mapper019::mapChr(addr));
     }
 
     GERANES_HOT void writeChr(int addr, uint8_t data) override

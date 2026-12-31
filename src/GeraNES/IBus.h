@@ -5,11 +5,18 @@
 
 namespace GeraNES {
 
+enum class CpuReadKind : uint8_t { Data, Opcode, Operand, Dummy, Dma, Vector };
+
 class Ibus
 {
 public:
 
+#ifdef GERANES_MCP
+    virtual uint8_t read(int addr, CpuReadKind kind = CpuReadKind::Data) = 0;
+#else
     virtual uint8_t read(int addr) = 0;
+    uint8_t read(int addr, CpuReadKind) { return read(addr); }
+#endif
     virtual void write(int addr, uint8_t data) = 0;
     virtual uint8_t getOpenBus() const = 0;
     virtual void setOpenBus(uint8_t data) = 0;

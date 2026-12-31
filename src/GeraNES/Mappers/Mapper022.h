@@ -29,16 +29,21 @@ public:
         m_PRGMode = false; // VRC2 has 1 mode only
     }
 
-    GERANES_HOT uint8_t readChr(int addr) override
+    GERANES_INLINE ChrMapping mapChr(int addr) override
     {
-        if(hasChrRam()) return BaseMapper::readChr(addr);
+        if(hasChrRam()) return BaseMapper::mapChr(addr);
 
         size_t index = addr >> 10;
         uint8_t bank = m_CHRReg[index];
 
         bank >>= 1; //VRC2a only
 
-        return cd().readChr<BankSize::B1K>(bank&m_CHRREGMask,addr); // addr/1024
+        return {bankOffset<BankSize::B1K>(bank&m_CHRREGMask,addr), false}; // addr/1024
+    }
+
+    GERANES_HOT uint8_t readChr(int addr) override
+    {
+        return readMappedChr(Mapper022::mapChr(addr));
     }
 
     GERANES_HOT bool getInterruptFlag() override

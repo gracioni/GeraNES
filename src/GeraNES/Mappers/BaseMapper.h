@@ -20,6 +20,8 @@ namespace fs = std::filesystem;
 
 class BaseMapper
 {
+    friend class MapperDebugView;
+    bool persistBattery=true;
 public:
     enum HookCapability : uint32_t {
         HookCap_SetA12State = 1u << 0,
@@ -155,6 +157,29 @@ public:
         ret->init();
         return ret;
     }    
+
+    // Physical offsets for a CPU PRG window (relative to $8000) or PPU pattern
+    // address. Queries must not read the bus, advance latches or acknowledge IRQs.
+    struct ChrMapping {
+        int offset = -1;
+        bool ram = false;
+    };
+
+    template<BankSize bs>
+    static constexpr int bankOffset(int bank, int addr) {
+        return bank * static_cast<int>(bs) + (addr & (static_cast<int>(bs)-1));
+    }
+
+    virtual int mapPrg(int) { return -1; }
+    virtual ChrMapping mapChr(int addr) {
+        return hasChrRam() ? ChrMapping{addr & 0x1fff, true} : ChrMapping{};
+    }
+
+    GERANES_INLINE uint8_t readMappedChr(ChrMapping source) {
+        if(source.offset < 0) return 0;
+        if(source.ram) return m_chrRam && source.offset < m_chrRamSize ? m_chrRam[source.offset] : 0;
+        return cd().readChr(source.offset);
+    }
 
     virtual void reset(){}
 
@@ -317,9 +342,12 @@ public:
         return false;
     }
 
+    // Speculative debugger instances must never publish their SRAM.
+    void disableBatteryPersistence() { persistBattery=false; }
+
     virtual ~BaseMapper()
     {
-        writeSaveRamToFile();
+        if(persistBattery) writeSaveRamToFile();
 
         if(m_chrRam != nullptr) delete[] m_chrRam;
         if(m_sRam != nullptr) delete[] m_sRam;

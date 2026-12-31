@@ -96,7 +96,7 @@ jobs:
           package="GeraNES-${version}-linux-x86_64"
           mkdir -p "dist/${package}"
           cp -a build-release/generated/runtime_data/. "dist/${package}/"
-          cp build-release/GeraNES "dist/${package}/"
+          cp build-release/GeraNES build-release/GeraNESMcp "dist/${package}/"
           cp build-release/geranes_libretro.so "dist/${package}/"
           cp build-release/geranes_libretro.info "dist/${package}/"
           cp LICENSE readme.md "dist/${package}/"
@@ -159,7 +159,7 @@ jobs:
           package="GeraNES-${version}-windows-x86_64"
           mkdir -p "dist/${package}"
           cp -a build-release/generated/runtime_data/. "dist/${package}/"
-          cp build-release/GeraNES.exe "dist/${package}/"
+          cp build-release/GeraNES.exe build-release/GeraNESMcp.exe "dist/${package}/"
           cp build-release/geranes_libretro.dll "dist/${package}/"
           cp build-release/geranes_libretro.info "dist/${package}/"
           find build-release -maxdepth 1 -type f -name '*.dll' \

@@ -7,6 +7,7 @@ namespace GeraNES {
 //NROM
 class Mapper007 : public BaseMapper
 {
+    friend class MapperDebugView;
 private:
 
     uint8_t m_PRGReg = 0;
@@ -27,9 +28,15 @@ public:
         m_PRGReg = data&m_PRGRegMask;
     }
 
+    GERANES_INLINE int mapPrg(int addr) override
+    {
+        return bankOffset<BankSize::B32K>(m_PRGReg,addr);
+    }
+
     GERANES_HOT uint8_t readPrg(int addr) override
     {
-        return cd().readPrg<BankSize::B32K>(m_PRGReg,addr);
+        const int offset = Mapper007::mapPrg(addr);
+        return offset < 0 ? 0 : cd().readPrg(offset);
     }
 
     GERANES_HOT MirroringType mirroringType() override

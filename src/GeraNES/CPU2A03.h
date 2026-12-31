@@ -185,7 +185,7 @@ private:
     }
 
     GERANES_INLINE_HOT void dummyRead() {
-        readMemory(m_pc);
+        readMemory(m_pc, CpuReadKind::Dummy);
     }
 
     GERANES_INLINE_HOT void getAddrImmediate()
@@ -196,8 +196,8 @@ private:
 
     GERANES_INLINE_HOT void getAddrAbsolute()
     {
-        const uint8_t low = readMemory(m_pc++);
-        const uint8_t high = readMemory(m_pc++);
+        const uint8_t low = readMemory(m_pc++, CpuReadKind::Operand);
+        const uint8_t high = readMemory(m_pc++, CpuReadKind::Operand);
 
         m_addrHigh = high;
         m_addrPageCross = false;
@@ -207,13 +207,13 @@ private:
     GERANES_INLINE_HOT void getAddrZeroPage()
     {
         m_addrPageCross = false;
-        m_addr = readMemory(m_pc++);
+        m_addr = readMemory(m_pc++, CpuReadKind::Operand);
     }
 
     GERANES_INLINE_HOT void getAddrAbsoluteX(bool dummyRead = true)
     {
-        const uint8_t low = readMemory(m_pc++);
-        const uint8_t high = readMemory(m_pc++);
+        const uint8_t low = readMemory(m_pc++, CpuReadKind::Operand);
+        const uint8_t high = readMemory(m_pc++, CpuReadKind::Operand);
 
         m_addrHigh = high;
         m_addr = MAKE16(low, high); 
@@ -224,7 +224,7 @@ private:
 
         //dummy read
         if(pageCross || dummyRead) {
-            readMemory( (m_addr & 0xFF00) | ((m_addr+m_x) & 0xFF) );
+            readMemory( (m_addr & 0xFF00) | ((m_addr+m_x) & 0xFF), CpuReadKind::Dummy);
             m_indexedDummyReadHadDma = m_lastReadHadDma;
         }
 
@@ -233,8 +233,8 @@ private:
 
     GERANES_INLINE_HOT void getAddrAbsoluteY(bool dummyRead = true)
     {
-        const uint8_t low = readMemory(m_pc++);
-        const uint8_t high = readMemory(m_pc++);
+        const uint8_t low = readMemory(m_pc++, CpuReadKind::Operand);
+        const uint8_t high = readMemory(m_pc++, CpuReadKind::Operand);
 
         m_addrHigh = high;
         m_addr = MAKE16(low, high);
@@ -244,7 +244,7 @@ private:
         m_indexedDummyReadHadDma = false;
 
         if(pageCross || dummyRead) {
-            readMemory( (m_addr & 0xFF00) | ((m_addr+m_y) & 0xFF) );
+            readMemory( (m_addr & 0xFF00) | ((m_addr+m_y) & 0xFF), CpuReadKind::Dummy);
             m_indexedDummyReadHadDma = m_lastReadHadDma;
         }
         
@@ -254,7 +254,7 @@ private:
     GERANES_INLINE_HOT void getAddrZeroPageX()
     {
         m_addrPageCross = false;
-        m_addr = readMemory(m_pc++);
+        m_addr = readMemory(m_pc++, CpuReadKind::Operand);
         readMemory(m_addr); //dummy read
         m_addr = (uint8_t)(m_addr+m_x);
     }
@@ -263,15 +263,15 @@ private:
     GERANES_INLINE_HOT void getAddrZeroPageY()
     {
         m_addrPageCross = false;
-        m_addr = readMemory(m_pc++);
+        m_addr = readMemory(m_pc++, CpuReadKind::Operand);
         readMemory(m_addr); //dummy read
         m_addr = (uint8_t)(m_addr+m_y);
     }
 
     GERANES_INLINE_HOT void getAddrIndirect()
     {
-        const uint8_t low = readMemory(m_pc++);
-        const uint8_t high = readMemory(m_pc++);
+        const uint8_t low = readMemory(m_pc++, CpuReadKind::Operand);
+        const uint8_t high = readMemory(m_pc++, CpuReadKind::Operand);
 
         const uint8_t iLow = readMemory(MAKE16(low,high));
         const uint8_t iHigh = readMemory(MAKE16(low+1,high));
@@ -283,7 +283,7 @@ private:
 
     GERANES_INLINE_HOT void getAddrIndirectX()
     {
-        uint8_t value = readMemory(m_pc++);
+        uint8_t value = readMemory(m_pc++, CpuReadKind::Operand);
         readMemory(value); //dummy read
         value += m_x;
 
@@ -297,7 +297,7 @@ private:
 
     GERANES_INLINE_HOT void getAddrIndirectY(bool dummyRead = true)
     {
-        const uint8_t value = readMemory(m_pc++);
+        const uint8_t value = readMemory(m_pc++, CpuReadKind::Operand);
 
         const uint8_t low = readMemory(value);
         const uint8_t high = readMemory((uint8_t)(value+1));
@@ -311,7 +311,7 @@ private:
 
         //dummy read
         if(pageCross || dummyRead) {
-            readMemory( (m_addr & 0xFF00) | ((m_addr+m_y) & 0xFF) );
+            readMemory( (m_addr & 0xFF00) | ((m_addr+m_y) & 0xFF), CpuReadKind::Dummy);
             m_indexedDummyReadHadDma = m_lastReadHadDma;
         }
 
@@ -390,8 +390,8 @@ public:
 
     void init()
     {
-        const uint8_t low = readMemory(0xFFFC);
-        const uint8_t high = readMemory(0xFFFD);
+        const uint8_t low = readMemory(0xFFFC, CpuReadKind::Vector);
+        const uint8_t high = readMemory(0xFFFD, CpuReadKind::Vector);
 
         m_pc = MAKE16(low, high); // reset vector
 
@@ -516,13 +516,13 @@ public:
             const uint16_t newPc = static_cast<uint16_t>(m_pc + offset);
 
             // Cycle 3 always dummy-reads the byte after the operand.
-            readMemory(oldPc);
+            readMemory(oldPc, CpuReadKind::Dummy);
 
             if ((oldPc ^ newPc) & 0xFF00)
             {
                 m_poolIntsAtCycle = 3;
                 // Cycle 4 dummy-reads the temporary PC before correcting the high byte.
-                readMemory(static_cast<uint16_t>((oldPc & 0xFF00) | (newPc & 0x00FF)));
+                readMemory(static_cast<uint16_t>((oldPc & 0xFF00) | (newPc & 0x00FF)), CpuReadKind::Dummy);
             }
 
             m_pc = newPc;
@@ -753,7 +753,7 @@ public:
 
     GERANES_INLINE_HOT void JSR()
     {
-        const uint8_t low = readMemory(m_pc++);
+        const uint8_t low = readMemory(m_pc++, CpuReadKind::Operand);
 
         // JSR does an internal stack read before pushing the return address.
         readMemory(static_cast<uint16_t>(0x0100 | m_sp));
@@ -763,7 +763,7 @@ public:
         push(static_cast<uint8_t>(m_pc >> 8));
         push(static_cast<uint8_t>(m_pc & 0xFF));
 
-        const uint8_t high = readMemory(m_pc++);
+        const uint8_t high = readMemory(m_pc++, CpuReadKind::Operand);
         m_pc = MAKE16(low, high);
     }
 
@@ -1013,7 +1013,7 @@ public:
         dummyRead();
         readMemory(static_cast<uint16_t>(0x0100 | m_sp));
         m_pc = pull16();
-        readMemory(m_pc);
+        readMemory(m_pc, CpuReadKind::Dummy);
         m_pc++;
     }
 
@@ -1236,11 +1236,11 @@ public:
         uint8_t low = 0, high = 0;
 
         beginCycle();
-        low = m_bus.read(0xFFFC);
+        low = m_bus.read(0xFFFC, CpuReadKind::Vector);
         endCycle<DmaCycle::No, BusAccess::Yes>(0xFFFC, false);
 
         beginCycle();
-        high = m_bus.read(0xFFFD);
+        high = m_bus.read(0xFFFD, CpuReadKind::Vector);
         endCycle<DmaCycle::No, BusAccess::Yes>(0xFFFD, false);
 
         m_pc = MAKE16(low, high);
@@ -1286,13 +1286,13 @@ public:
             // hijack; leaving it latched would incorrectly trigger a second
             // NMI as soon as the handler begins executing.
             m_nmiSignal = false;
-            const uint8_t low = readMemory(NMI_VECTOR);
-            const uint8_t high = readMemory(NMI_VECTOR+1);
+            const uint8_t low = readMemory(NMI_VECTOR, CpuReadKind::Vector);
+            const uint8_t high = readMemory(NMI_VECTOR+1, CpuReadKind::Vector);
             m_pc = MAKE16(low, high);
         }
         else {
-            const uint8_t low = readMemory(IRQ_VECTOR);
-            const uint8_t high = readMemory(IRQ_VECTOR+1);
+            const uint8_t low = readMemory(IRQ_VECTOR, CpuReadKind::Vector);
+            const uint8_t high = readMemory(IRQ_VECTOR+1, CpuReadKind::Vector);
             m_pc = MAKE16(low, high);
         }        
     }
@@ -1422,7 +1422,7 @@ public:
                 m_pc = nsfPlayerRedirectAddr;
             }
 #endif
-            m_opcode = readMemory(m_pc++);                       
+            m_opcode = readMemory(m_pc++, CpuReadKind::Opcode);
             m_poolIntsAtCycle = OPCODE_INT_POOL_CYCLE_TABLE[m_opcode];
             fetchOperand();
             emulateOpcode();           
@@ -1431,7 +1431,11 @@ public:
         return m_runCount;
     }
 
-    GERANES_INLINE_HOT uint8_t readMemory(uint16_t addr);
+    GERANES_INLINE_HOT uint8_t readMemory(uint16_t addr, CpuReadKind kind = CpuReadKind::Data);
+
+    bool inlineOperandRead() const {
+        return addrMode[m_opcode] == AddrMode::Imm || addrMode[m_opcode] == AddrMode::Rel;
+    }
 
     GERANES_INLINE_HOT void writeMemory(uint16_t addr, uint8_t value);
 
@@ -1473,6 +1477,22 @@ public:
         return m_cyclesCounter;
     }
 
+    // Called only at instruction boundaries by the debugger.
+    void debugSetRegisters(const DebugState& state)
+    {
+        m_pc = state.pc;
+        m_sp = state.sp;
+        m_a = state.a;
+        m_x = state.x;
+        m_y = state.y;
+        m_status = (state.status & 0xEF) | 0x20;
+    }
+
+    bool debugOpcodeFetchPending() const
+    {
+        return !m_resetRequest && m_interrupt == Interrupt::NONE;
+    }
+
     DebugState debugState() const
     {
         return DebugState{
@@ -1490,7 +1510,7 @@ public:
     }
 
 };
-GERANES_INLINE_HOT uint8_t CPU2A03::readMemory(uint16_t addr) {
+GERANES_INLINE_HOT uint8_t CPU2A03::readMemory(uint16_t addr, CpuReadKind kind) {
 
     const unsigned int cyclesBeforeDma = m_cyclesCounter;
     m_dma.processPending(
@@ -1501,7 +1521,7 @@ GERANES_INLINE_HOT uint8_t CPU2A03::readMemory(uint16_t addr) {
 
     beginCycle();
 
-    uint8_t ret =  m_bus.read(addr);
+    uint8_t ret =  m_bus.read(addr, kind);
 
     endCycle<DmaCycle::No, BusAccess::Yes>(addr, false);
 

@@ -8,6 +8,7 @@ namespace GeraNES {
 
 class NoiseChannel
 {
+    friend struct ApuDebugView;
 private:
 
     static constexpr std::array<uint16_t, 16> NTSC_NOISE_PERIOD_TABLE = {

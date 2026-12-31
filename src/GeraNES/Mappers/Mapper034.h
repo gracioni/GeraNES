@@ -34,24 +34,35 @@ public:
         else BaseMapper::writePrg(addr,data);
     }
 
-    GERANES_HOT uint8_t readPrg(int addr) override
+    GERANES_INLINE int mapPrg(int addr) override
     {
-        return cd().readPrg<BankSize::B32K>(m_PRGReg,addr);
+        return bankOffset<BankSize::B32K>(m_PRGReg,addr);
     }
 
-    GERANES_HOT uint8_t readChr(int addr) override
+    GERANES_HOT uint8_t readPrg(int addr) override
     {
-        if(hasChrRam()) return BaseMapper::readChr(addr);
+        const int offset = Mapper034::mapPrg(addr);
+        return offset < 0 ? 0 : cd().readPrg(offset);
+    }
+
+    GERANES_INLINE ChrMapping mapChr(int addr) override
+    {
+        if(hasChrRam()) return BaseMapper::mapChr(addr);
         else {
 
             switch(addr>>12){
-            case 0: return cd().readChr<BankSize::B4K>(m_CHRReg[0],addr);
-            case 1: return cd().readChr<BankSize::B4K>(m_CHRReg[1],addr);
+            case 0: return {bankOffset<BankSize::B4K>(m_CHRReg[0],addr), false};
+            case 1: return {bankOffset<BankSize::B4K>(m_CHRReg[1],addr), false};
             }
 
         }
 
-        return 0;
+        return {};
+    }
+
+    GERANES_HOT uint8_t readChr(int addr) override
+    {
+        return readMappedChr(Mapper034::mapChr(addr));
     }
 
     GERANES_HOT void writeSaveRam(int addr, uint8_t data) override

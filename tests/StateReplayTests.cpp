@@ -19,6 +19,17 @@ namespace
 {
     namespace fs = std::filesystem;
 
+    // The playback target must compile without the MCP-only bus observers.
+    template<class T>
+    concept HasMcpObservers = requires { &T::setCpuReadObserver; }
+        || requires { &T::setPrgReadObserver; }
+        || requires { &T::setChrReadObserver; }
+        || requires { &T::setMemoryObserver; }
+        || requires { &T::setOamWriteObserver; };
+
+    static_assert(!HasMcpObservers<GeraNES::GeraNESEmu>);
+    static_assert(!HasMcpObservers<GeraNES::PPU>);
+
     struct ByteDiff
     {
         size_t offset = 0;
@@ -468,7 +479,6 @@ TEST_CASE("State replay snapshots roundtrip byte-exact after dirty and clean-boo
 
 TEST_CASE("Replay-style restore and advance stays byte-exact from restored snapshots", "[state-replay][seek-advance]")
 {
-    SKIP("Immediate byte-exact post-restore replay is no longer guaranteed by the current save-state contract.");
     GeraNESTestSupport::requireRomFixture();
 
     struct FrameBaseline
@@ -556,16 +566,7 @@ TEST_CASE("Replay-style restore and advance stays byte-exact from restored snaps
 
 TEST_CASE("Replay file snapshots restore and continue with matching replay CRCs", "[state-replay][replay-file][seek-advance]")
 {
-    SKIP("Replay-file restore exactness depends on the older save-state contract and is currently not guaranteed.");
     GeraNESTestSupport::requireRomFixture();
-
-    const fs::path replayPath = locateReplayFixturePath();
-    REQUIRE_FALSE(replayPath.empty());
-
-    ReplayFile::Data replayData;
-    std::string replayError;
-    REQUIRE(ReplayFile::load(replayPath, replayData, replayError));
-    REQUIRE_FALSE(replayData.frames.empty());
 
     struct FrameRecord
     {
@@ -576,6 +577,29 @@ TEST_CASE("Replay file snapshots restore and continue with matching replay CRCs"
     GeraNESEmu baseline(DummyAudioOutput::instance());
     REQUIRE(baseline.openRom(GeraNESTestSupport::romPath().string(), false));
     REQUIRE(baseline.valid());
+
+    // Record input for the selected fixture, including runs of repeated frames.
+    ReplayFile::Data recording;
+    recording.romName = GeraNESTestSupport::romPath().filename().string();
+    recording.romCrc = baseline.getConsole().cartridge().prgChrCrc32String();
+    for(uint32_t frame = 0; frame < 1056u; ++frame) {
+        recording.frames.push_back(makeReplayInputFrame(baseline, frame, deterministicReplayMask(frame / 3u)));
+    }
+    recording.inputTopology = recording.frames.front().state.topology;
+
+    const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+    const fs::path directory = fs::temp_directory_path() / ("geranes-replay-" + std::to_string(stamp));
+    REQUIRE(fs::create_directory(directory));
+    struct Cleanup {
+        fs::path path;
+        ~Cleanup() { std::error_code ec; fs::remove_all(path, ec); }
+    } cleanup{directory};
+    const auto replayPath = directory / "fixture.replay";
+    ReplayFile::Data replayData;
+    std::string replayError;
+    REQUIRE(ReplayFile::save(replayPath, recording, replayError));
+    REQUIRE(ReplayFile::load(replayPath, replayData, replayError));
+    REQUIRE(replayData.frames == recording.frames);
 
     std::vector<FrameRecord> frames;
     frames.reserve(replayData.frames.size() + 1u);

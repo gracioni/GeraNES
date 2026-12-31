@@ -11,6 +11,7 @@ namespace GeraNES {
 //(HxROM)
 class Mapper004 : public BaseMapper
 {
+    friend class MapperDebugView;
 public:
     static constexpr uint32_t kMapperHookCaps = BaseMapper::HookCap_SetA12State;
 
@@ -91,28 +92,34 @@ public:
 
     }
 
-    GERANES_HOT uint8_t readPrg(int addr) override
+    GERANES_INLINE int mapPrg(int addr) override
     {
         if(!m_prgMode)
         {
             switch(addr >> 13) { // addr/8k
-            case 0: return cd().readPrg<BankSize::B8K>(m_prgReg0,addr);
-            case 1: return cd().readPrg<BankSize::B8K>(m_prgReg1,addr);
-            case 2: return cd().readPrg<BankSize::B8K>(cd().numberOfPRGBanks<BankSize::B8K>()-2,addr);
-            case 3: return cd().readPrg<BankSize::B8K>(cd().numberOfPRGBanks<BankSize::B8K>()-1,addr);
+            case 0: return bankOffset<BankSize::B8K>(m_prgReg0,addr);
+            case 1: return bankOffset<BankSize::B8K>(m_prgReg1,addr);
+            case 2: return bankOffset<BankSize::B8K>(cd().numberOfPRGBanks<BankSize::B8K>()-2,addr);
+            case 3: return bankOffset<BankSize::B8K>(cd().numberOfPRGBanks<BankSize::B8K>()-1,addr);
             }
         }
         else
         {
             switch(addr >> 13) {
-            case 0: return cd().readPrg<BankSize::B8K>(cd().numberOfPRGBanks<BankSize::B8K>()-2,addr);
-            case 1: return cd().readPrg<BankSize::B8K>(m_prgReg1,addr);
-            case 2: return cd().readPrg<BankSize::B8K>(m_prgReg0,addr);
-            case 3: return cd().readPrg<BankSize::B8K>(cd().numberOfPRGBanks<BankSize::B8K>()-1,addr);
+            case 0: return bankOffset<BankSize::B8K>(cd().numberOfPRGBanks<BankSize::B8K>()-2,addr);
+            case 1: return bankOffset<BankSize::B8K>(m_prgReg1,addr);
+            case 2: return bankOffset<BankSize::B8K>(m_prgReg0,addr);
+            case 3: return bankOffset<BankSize::B8K>(cd().numberOfPRGBanks<BankSize::B8K>()-1,addr);
             }
         }
 
-        return 0;
+        return -1;
+    }
+
+    GERANES_HOT uint8_t readPrg(int addr) override
+    {
+        const int offset = Mapper004::mapPrg(addr);
+        return offset < 0 ? 0 : cd().readPrg(offset);
     }
 
     GERANES_HOT void writePrg(int addr, uint8_t data) override
@@ -187,37 +194,42 @@ public:
         }
     }    
 
-    GERANES_HOT virtual uint8_t readChr(int addr) override
+    GERANES_INLINE ChrMapping mapChr(int addr) override
     {
         if(!m_chrMode)
         {
             switch(addr >> 10) { // addr/1k
                 case 0:
-                case 1: return readChrBank<BankSize::B2K>((m_chrReg[0]&m_chrMask)>>1, addr);
+                case 1: return {bankOffset<BankSize::B2K>((m_chrReg[0]&m_chrMask)>>1, addr), hasChrRam()};
                 case 2:
-                case 3: return readChrBank<BankSize::B2K>((m_chrReg[1]&m_chrMask)>>1, addr);
-                case 4: return readChrBank<BankSize::B1K>(m_chrReg[2]&m_chrMask, addr);
-                case 5: return readChrBank<BankSize::B1K>(m_chrReg[3]&m_chrMask, addr);
-                case 6: return readChrBank<BankSize::B1K>(m_chrReg[4]&m_chrMask, addr);
-                case 7: return readChrBank<BankSize::B1K>(m_chrReg[5]&m_chrMask, addr);
+                case 3: return {bankOffset<BankSize::B2K>((m_chrReg[1]&m_chrMask)>>1, addr), hasChrRam()};
+                case 4: return {bankOffset<BankSize::B1K>(m_chrReg[2]&m_chrMask, addr), hasChrRam()};
+                case 5: return {bankOffset<BankSize::B1K>(m_chrReg[3]&m_chrMask, addr), hasChrRam()};
+                case 6: return {bankOffset<BankSize::B1K>(m_chrReg[4]&m_chrMask, addr), hasChrRam()};
+                case 7: return {bankOffset<BankSize::B1K>(m_chrReg[5]&m_chrMask, addr), hasChrRam()};
             }
         }
         else
         {
             switch(addr>>10) {
-                case 0: return readChrBank<BankSize::B1K>(m_chrReg[2]&m_chrMask, addr);
-                case 1: return readChrBank<BankSize::B1K>(m_chrReg[3]&m_chrMask, addr);
-                case 2: return readChrBank<BankSize::B1K>(m_chrReg[4]&m_chrMask, addr);
-                case 3: return readChrBank<BankSize::B1K>(m_chrReg[5]&m_chrMask, addr);
+                case 0: return {bankOffset<BankSize::B1K>(m_chrReg[2]&m_chrMask, addr), hasChrRam()};
+                case 1: return {bankOffset<BankSize::B1K>(m_chrReg[3]&m_chrMask, addr), hasChrRam()};
+                case 2: return {bankOffset<BankSize::B1K>(m_chrReg[4]&m_chrMask, addr), hasChrRam()};
+                case 3: return {bankOffset<BankSize::B1K>(m_chrReg[5]&m_chrMask, addr), hasChrRam()};
                 case 4:
-                case 5: return readChrBank<BankSize::B2K>((m_chrReg[0]&m_chrMask)>>1, addr);
+                case 5: return {bankOffset<BankSize::B2K>((m_chrReg[0]&m_chrMask)>>1, addr), hasChrRam()};
                 case 6:
-                case 7: return readChrBank<BankSize::B2K>((m_chrReg[1]&m_chrMask)>>1, addr);
+                case 7: return {bankOffset<BankSize::B2K>((m_chrReg[1]&m_chrMask)>>1, addr), hasChrRam()};
             }
 
         }
 
-        return 0;
+        return {};
+    }
+
+    GERANES_HOT uint8_t readChr(int addr) override
+    {
+        return readMappedChr(Mapper004::mapChr(addr));
     }
 
     GERANES_HOT virtual void writeChr(int addr, uint8_t data) override

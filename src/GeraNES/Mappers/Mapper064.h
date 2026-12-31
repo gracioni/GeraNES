@@ -101,32 +101,38 @@ public:
         m_CHRMask = calculateMask(cd.numberOfCHRBanks<BankSize::B1K>());
     }
 
-    GERANES_HOT uint8_t readPrg(int addr) override
+    GERANES_INLINE int mapPrg(int addr) override
     {
         if(!m_PRGMode)
         {
             if(addr >= 0x0000 && addr < 0x2000)
-                return cd().readPrg<BankSize::B8K>(m_PRGReg0,addr);
+                return bankOffset<BankSize::B8K>(m_PRGReg0,addr);
             else if(addr >= 0x2000 && addr < 0x4000)
-                return cd().readPrg<BankSize::B8K>(m_PRGReg1,addr);
+                return bankOffset<BankSize::B8K>(m_PRGReg1,addr);
             else if(addr >= 0x4000 && addr < 0x6000)
-                return cd().readPrg<BankSize::B8K>(m_PRGReg2,addr);
+                return bankOffset<BankSize::B8K>(m_PRGReg2,addr);
             else if(addr >= 0x6000 && addr < 0x8000)
-                return cd().readPrg<BankSize::B8K>(cd().numberOfPRGBanks<BankSize::B8K>()-1,addr);
+                return bankOffset<BankSize::B8K>(cd().numberOfPRGBanks<BankSize::B8K>()-1,addr);
         }
         else
         {
             if(addr >= 0x0000 && addr < 0x2000)
-                return cd().readPrg<BankSize::B8K>(m_PRGReg2,addr);
+                return bankOffset<BankSize::B8K>(m_PRGReg2,addr);
             else if(addr >= 0x2000 && addr < 0x4000)
-                return cd().readPrg<BankSize::B8K>(m_PRGReg0,addr);
+                return bankOffset<BankSize::B8K>(m_PRGReg0,addr);
             else if(addr >= 0x4000 && addr < 0x6000)
-                return cd().readPrg<BankSize::B8K>(m_PRGReg1,addr);
+                return bankOffset<BankSize::B8K>(m_PRGReg1,addr);
             else if(addr >= 0x6000 && addr < 0x8000)
-                return cd().readPrg<BankSize::B8K>(cd().numberOfPRGBanks<BankSize::B8K>()-1,addr);
+                return bankOffset<BankSize::B8K>(cd().numberOfPRGBanks<BankSize::B8K>()-1,addr);
         }
 
-        return 0;
+        return -1;
+    }
+
+    GERANES_HOT uint8_t readPrg(int addr) override
+    {
+        const int offset = Mapper064::mapPrg(addr);
+        return offset < 0 ? 0 : cd().readPrg(offset);
     }
 
     GERANES_HOT void writePrg(int addr, uint8_t data) override
@@ -193,85 +199,90 @@ public:
     }
 
 
-    GERANES_HOT uint8_t readChr(int addr) override
+    GERANES_INLINE ChrMapping mapChr(int addr) override
     {
         if(hasChrRam())
         {
-            return BaseMapper::readChr(addr);
+            return BaseMapper::mapChr(addr);
         }
         else
         {
             if(!m_CHRMode && !m_CHR1KMode)
             {
                 if(addr >= 0x0000 && addr < 0x0800)
-                    return cd().readChr<BankSize::B2K>(m_CHRReg0>>1,addr);
+                    return {bankOffset<BankSize::B2K>(m_CHRReg0>>1,addr), false};
                 else if(addr >= 0x0800 && addr < 0x1000)
-                    return cd().readChr<BankSize::B2K>(m_CHRReg1>>1,addr);
+                    return {bankOffset<BankSize::B2K>(m_CHRReg1>>1,addr), false};
                 else if(addr >= 0x1000 && addr < 0x1400)
-                    return cd().readChr<BankSize::B1K>(m_CHRReg2,addr);
+                    return {bankOffset<BankSize::B1K>(m_CHRReg2,addr), false};
                 else if(addr >= 0x1400 && addr < 0x1800)
-                    return cd().readChr<BankSize::B1K>(m_CHRReg3,addr);
+                    return {bankOffset<BankSize::B1K>(m_CHRReg3,addr), false};
                 else if(addr >= 0x1800 && addr < 0x1C00)
-                    return cd().readChr<BankSize::B1K>(m_CHRReg4,addr);
+                    return {bankOffset<BankSize::B1K>(m_CHRReg4,addr), false};
                 else if(addr >= 0x1C00 && addr < 0x2000)
-                    return cd().readChr<BankSize::B1K>(m_CHRReg5,addr);
+                    return {bankOffset<BankSize::B1K>(m_CHRReg5,addr), false};
             }
             else if(!m_CHRMode && m_CHR1KMode)
             {
                 if(addr >= 0x0000 && addr < 0x0400)
-                    return cd().readChr<BankSize::B1K>(m_CHRReg0,addr);
+                    return {bankOffset<BankSize::B1K>(m_CHRReg0,addr), false};
                 if(addr >= 0x0400 && addr < 0x0800)
-                    return cd().readChr<BankSize::B1K>(m_CHRReg6,addr);
+                    return {bankOffset<BankSize::B1K>(m_CHRReg6,addr), false};
                 else if(addr >= 0x0800 && addr < 0x0C00)
-                    return cd().readChr<BankSize::B1K>(m_CHRReg1,addr);
+                    return {bankOffset<BankSize::B1K>(m_CHRReg1,addr), false};
                 else if(addr >= 0x0C00 && addr < 0x1000)
-                    return cd().readChr<BankSize::B1K>(m_CHRReg7,addr);
+                    return {bankOffset<BankSize::B1K>(m_CHRReg7,addr), false};
                 else if(addr >= 0x1000 && addr < 0x1400)
-                    return cd().readChr<BankSize::B1K>(m_CHRReg2,addr);
+                    return {bankOffset<BankSize::B1K>(m_CHRReg2,addr), false};
                 else if(addr >= 0x1400 && addr < 0x1800)
-                    return cd().readChr<BankSize::B1K>(m_CHRReg3,addr);
+                    return {bankOffset<BankSize::B1K>(m_CHRReg3,addr), false};
                 else if(addr >= 0x1800 && addr < 0x1C00)
-                    return cd().readChr<BankSize::B1K>(m_CHRReg4,addr);
+                    return {bankOffset<BankSize::B1K>(m_CHRReg4,addr), false};
                 else if(addr >= 0x1C00 && addr < 0x2000)
-                    return cd().readChr<BankSize::B1K>(m_CHRReg5,addr);
+                    return {bankOffset<BankSize::B1K>(m_CHRReg5,addr), false};
             }
             else if(m_CHRMode && !m_CHR1KMode)
             {
                 if(addr >= 0x0000 && addr < 0x0400)
-                    return cd().readChr<BankSize::B1K>(m_CHRReg2,addr);
+                    return {bankOffset<BankSize::B1K>(m_CHRReg2,addr), false};
                 if(addr >= 0x0400 && addr < 0x0800)
-                    return cd().readChr<BankSize::B1K>(m_CHRReg3,addr);
+                    return {bankOffset<BankSize::B1K>(m_CHRReg3,addr), false};
                 if(addr >= 0x0800 && addr < 0x0C00)
-                    return cd().readChr<BankSize::B1K>(m_CHRReg4,addr);
+                    return {bankOffset<BankSize::B1K>(m_CHRReg4,addr), false};
                 if(addr >= 0x0C00 && addr < 0x1000)
-                    return cd().readChr<BankSize::B1K>(m_CHRReg5,addr);
+                    return {bankOffset<BankSize::B1K>(m_CHRReg5,addr), false};
                 if(addr >= 0x1000 && addr < 0x1800)
-                    return cd().readChr<BankSize::B2K>(m_CHRReg0>>1,addr);
+                    return {bankOffset<BankSize::B2K>(m_CHRReg0>>1,addr), false};
                 if(addr >= 0x1800 && addr < 0x2000)
-                    return cd().readChr<BankSize::B2K>(m_CHRReg1>>1,addr);
+                    return {bankOffset<BankSize::B2K>(m_CHRReg1>>1,addr), false};
             }
             else if(m_CHRMode && m_CHR1KMode)
             {
                 if(addr >= 0x0000 && addr < 0x0400)
-                    return cd().readChr<BankSize::B1K>(m_CHRReg2,addr);
+                    return {bankOffset<BankSize::B1K>(m_CHRReg2,addr), false};
                 if(addr >= 0x0400 && addr < 0x0800)
-                    return cd().readChr<BankSize::B1K>(m_CHRReg3,addr);
+                    return {bankOffset<BankSize::B1K>(m_CHRReg3,addr), false};
                 else if(addr >= 0x0800 && addr < 0x0C00)
-                    return cd().readChr<BankSize::B1K>(m_CHRReg4,addr);
+                    return {bankOffset<BankSize::B1K>(m_CHRReg4,addr), false};
                 else if(addr >= 0x0C00 && addr < 0x1000)
-                    return cd().readChr<BankSize::B1K>(m_CHRReg5,addr);
+                    return {bankOffset<BankSize::B1K>(m_CHRReg5,addr), false};
                 else if(addr >= 0x1000 && addr < 0x1400)
-                    return cd().readChr<BankSize::B1K>(m_CHRReg0,addr);
+                    return {bankOffset<BankSize::B1K>(m_CHRReg0,addr), false};
                 else if(addr >= 0x1400 && addr < 0x1800)
-                    return cd().readChr<BankSize::B1K>(m_CHRReg6,addr);
+                    return {bankOffset<BankSize::B1K>(m_CHRReg6,addr), false};
                 else if(addr >= 0x1800 && addr < 0x1C00)
-                    return cd().readChr<BankSize::B1K>(m_CHRReg1,addr);
+                    return {bankOffset<BankSize::B1K>(m_CHRReg1,addr), false};
                 else if(addr >= 0x1C00 && addr < 0x2000)
-                    return cd().readChr<BankSize::B1K>(m_CHRReg7,addr);
+                    return {bankOffset<BankSize::B1K>(m_CHRReg7,addr), false};
             }
         }
 
-        return 0;
+        return {};
+    }
+
+    GERANES_HOT uint8_t readChr(int addr) override
+    {
+        return readMappedChr(Mapper064::mapChr(addr));
     } 
 
     GERANES_HOT MirroringType mirroringType() override

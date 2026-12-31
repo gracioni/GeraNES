@@ -243,24 +243,35 @@ public:
 
     }
 
-    GERANES_HOT uint8_t readPrg(int addr) override
+    GERANES_INLINE int mapPrg(int addr) override
     {
         switch(addr>>13) {
-        case 0: return cd().readPrg<BankSize::B8K>(m_PRGREG[1],addr);
-        case 1: return cd().readPrg<BankSize::B8K>(m_PRGREG[2],addr);
-        case 2: return cd().readPrg<BankSize::B8K>(m_PRGREG[3],addr);
-        case 3: return cd().readPrg<BankSize::B8K>(cd().numberOfPRGBanks<BankSize::B8K>()-1,addr);
+        case 0: return bankOffset<BankSize::B8K>(m_PRGREG[1],addr);
+        case 1: return bankOffset<BankSize::B8K>(m_PRGREG[2],addr);
+        case 2: return bankOffset<BankSize::B8K>(m_PRGREG[3],addr);
+        case 3: return bankOffset<BankSize::B8K>(cd().numberOfPRGBanks<BankSize::B8K>()-1,addr);
         }
 
-        return 0;
+        return -1;
+    }
+
+    GERANES_HOT uint8_t readPrg(int addr) override
+    {
+        const int offset = Mapper069::mapPrg(addr);
+        return offset < 0 ? 0 : cd().readPrg(offset);
+    }
+
+    GERANES_INLINE ChrMapping mapChr(int addr) override
+    {
+        if(hasChrRam()) return BaseMapper::mapChr(addr);
+
+        int index = addr >> 10; // addr/0x400
+        return {bankOffset<BankSize::B1K>(m_CHRREG[index],addr), false};
     }
 
     GERANES_HOT uint8_t readChr(int addr) override
     {
-        if(hasChrRam()) return BaseMapper::readChr(addr);
-
-        int index = addr >> 10; // addr/0x400
-        return cd().readChr<BankSize::B1K>(m_CHRREG[index],addr);
+        return readMappedChr(Mapper069::mapChr(addr));
     }
 
     GERANES_HOT MirroringType mirroringType() override

@@ -11,6 +11,7 @@ namespace GeraNES {
 
 class SampleChannel
 {
+    friend struct ApuDebugView;
 private:
     static constexpr std::array<uint16_t, 16> NTSC_DMC_PERIOD_TABLE = {
         428, 380, 340, 320, 286, 254, 226, 214, 190, 160, 142, 128, 106, 84, 72, 54
